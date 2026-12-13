@@ -171,6 +171,18 @@ input, select, textarea, button { font: inherit; font-size: max(16px, 1em); colo
 .counter { display: grid; gap: 14px; text-align: center; }
 .counter__value { font-size: 72px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .counter__goal { font-size: 32px; color: var(--muted); font-weight: 600; }
+.combo {
+  display: inline-flex;
+  align-items: baseline;
+  justify-self: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px 16px;
+  border-radius: 20px;
+  background: var(--surface);
+  font-size: 16px;
+}
+.combo__numero { color: var(--accent); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .progress { height: 10px; border-radius: 5px; background: var(--surface); overflow: hidden; }
 .progress__bar { width: 0; height: 100%; background: var(--accent); border-radius: inherit; transition: width .4s ease; }
 /* Stato della coda offline: un'unica riga sobria, rossa solo se il server rifiuta qualcosa */
@@ -320,6 +332,26 @@ input, select, textarea, button { font: inherit; font-size: max(16px, 1em); colo
   transition: background-color .15s, color .15s;
 }
 .form__indietro-testo { display: none; }
+.quantita {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 14px;
+}
+.quantita__label { margin-right: 8px; color: var(--muted); font-size: 15px; }
+.quantita__btn {
+  width: 48px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.quantita__btn:disabled { opacity: .4; cursor: default; }
+.quantita__numero { min-width: 44px; font-size: 20px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 /* Primo tocco con modifiche in corso: si "arma" e chiede il secondo */
 .form__indietro.is-armed { background: var(--text); border-color: var(--text); color: var(--bg); }
 .form__indietro.is-armed .form__indietro-testo { display: inline; }
@@ -362,7 +394,7 @@ input, select, textarea, button { font: inherit; font-size: max(16px, 1em); colo
   background: var(--sheet-bar);
   color: #fff;
 }
-.sheet__title { font-size: 19px; }
+.sheet__title { flex: 1; font-size: 19px; }
 .sheet__close {
   display: grid;
   place-items: center;
@@ -435,6 +467,53 @@ label.menu__item { cursor: pointer; }
 .esito__errori:empty { display: none; }
 .menu__meta { margin-left: auto; color: var(--muted); font-size: 15px; }
 
+/* ============ Scelte (Impostazioni) ============ */
+.scelte { display: grid; margin: 0; padding: 0; border-top: 1px solid var(--line); list-style: none; }
+.scelta {
+  display: flex;
+  align-items: center;
+  min-height: var(--row-h);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.scelta__maniglia {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: 44px;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none; /* il dito trascina la voce, non scorre la pagina */
+}
+.scelta.is-trascinata { position: relative; z-index: 2; background: var(--surface); box-shadow: 0 4px 14px rgb(0 0 0 / .18); }
+.scelta.is-trascinata .scelta__maniglia { cursor: grabbing; color: var(--accent); }
+.scelta__nome {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.scelta__azione {
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  cursor: pointer;
+}
+.scelta__azione:disabled { opacity: .4; cursor: default; }
+.scelte--archiviate .scelta__nome { color: var(--muted); }
+.scelte--archiviate .scelta__azione { color: var(--accent); }
+
 /* ============ Storico ============ */
 .storico { padding-bottom: calc(110px + var(--safe-bottom)); }
 .storico__stato { padding: 32px 20px; text-align: center; }
@@ -503,13 +582,15 @@ label.menu__item { cursor: pointer; }
 .dialog::backdrop { background: rgb(0 0 0 / .45); }
 .dialog__title { font-size: 18px; font-weight: 600; }
 .dialog__text { margin-top: 6px; color: var(--muted); }
+.dialog__campo { margin-top: 14px; }
+.dialog .error-text { margin-top: 8px; }
 .dialog__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
 
 /* ============ Statistiche ============ */
 .stats { display: grid; gap: 12px; padding: 16px 16px calc(32px + var(--safe-bottom)); }
 .stats__stato { padding: 24px 4px; text-align: center; }
 
-.kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.kpi { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .kpi[hidden] { display: none; }
 .kpi__tile {
   display: grid;
@@ -607,3 +688,5 @@ label.menu__item { cursor: pointer; }
 .tabella th, .tabella td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
 .tabella th { color: var(--chart-ink-2); font-weight: 500; }
 .tabella td:not(:first-child), .tabella th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.scelte--archiviate .scelta__maniglia { visibility: hidden; }
+.gruppo { display: grid; gap: 16px; }

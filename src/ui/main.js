@@ -9,6 +9,7 @@ import { inserimentoView } from './views/inserimento.js';
 import { storicoView } from './views/storico.js';
 import { statisticheView } from './views/statistiche.js';
 import { impostazioniView } from './views/impostazioni.js';
+import { scelteView } from './views/scelte.js';
 
 const app = /** @type {HTMLElement} */ (document.getElementById('app'));
 
@@ -31,6 +32,7 @@ startRouter(
     '/storico': storicoView,
     '/statistiche': statisticheView,
     '/impostazioni': impostazioniView,
+    '/impostazioni/scelte/:campo': scelteView,
   },
   () => (loggedIn ? null : loginView),
 );

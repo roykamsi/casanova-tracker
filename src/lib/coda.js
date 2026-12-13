@@ -10,8 +10,20 @@
 /** @typedef {import('./model.js').Interazione} Interazione */
 
 /**
- * @typedef {{ id: string, tipo: 'upsert', riga: Interazione, quando: number }
- *   | { id: string, tipo: 'delete', quando: number }} Operazione
+ * Le scelte di un campo, come vanno nella tabella `scelte`. L'id in coda è 'scelte:<campo>'.
+ * @typedef {{ id: string, campo: import('./model.js').CampoKey, opzioni: import('./scelte.js').OpzioneSalvata[] }} RigaScelte
+ */
+
+/**
+ * Senza `tabella` l'operazione riguarda le interazioni.
+ * @typedef {{ id: string, tipo: 'upsert', tabella?: undefined, riga: Interazione, quando: number }
+ *   | { id: string, tipo: 'upsert', tabella: 'scelte', riga: RigaScelte, quando: number }
+ *   | { id: string, tipo: 'delete', tabella?: undefined, quando: number }} Operazione
+ */
+/**
+ * @typedef {{ tipo: 'upsert', tabella?: undefined, riga: Interazione }
+ *   | { tipo: 'upsert', tabella: 'scelte', riga: RigaScelte }
+ *   | { tipo: 'delete', id: string }} Richiesta
  */
 
 /**
@@ -28,6 +40,7 @@
  * Il server. Ogni metodo lancia un errore se l'operazione non va a buon fine.
  * @typedef {{
  *   upsert: (riga: Interazione) => Promise<void>,
+ *   upsertScelte: (riga: RigaScelte) => Promise<void>,
  *   elimina: (id: string) => Promise<void>,
  * }} Remoto
  */
@@ -80,12 +93,14 @@ export function creaCoda({ deposito, remoto, adesso = Date.now }) {
     for (const cb of ascoltatori) cb(stato);
   }
 
-  /** @param {{ tipo: 'upsert', riga: Interazione } | { tipo: 'delete', id: string }} richiesta */
+  /** @param {Richiesta} richiesta */
   async function accoda(richiesta) {
     /** @type {Operazione} */
-    const op = richiesta.tipo === 'upsert'
-      ? { id: richiesta.riga.id, tipo: 'upsert', riga: richiesta.riga, quando: tick() }
-      : { id: richiesta.id, tipo: 'delete', quando: tick() };
+    const op = richiesta.tipo === 'delete'
+      ? { id: richiesta.id, tipo: 'delete', quando: tick() }
+      : richiesta.tabella === 'scelte'
+        ? { id: richiesta.riga.id, tipo: 'upsert', tabella: 'scelte', riga: richiesta.riga, quando: tick() }
+        : { id: richiesta.riga.id, tipo: 'upsert', riga: richiesta.riga, quando: tick() };
     await deposito.metti(op); // stesso id → sostituisce l'operazione precedente
     errori.delete(op.id);
     await avvisa();
@@ -96,8 +111,9 @@ export function creaCoda({ deposito, remoto, adesso = Date.now }) {
     const ops = (await deposito.tutte()).sort((a, b) => a.quando - b.quando);
     for (const op of ops) {
       try {
-        if (op.tipo === 'upsert') await remoto.upsert(op.riga);
-        else await remoto.elimina(op.id);
+        if (op.tipo === 'delete') await remoto.elimina(op.id);
+        else if (op.tabella === 'scelte') await remoto.upsertScelte(op.riga);
+        else await remoto.upsert(op.riga);
       } catch (err) {
         if (eTransitorio(err)) return { inviate, offline: true };
         errori.set(op.id, err instanceof Error ? err.message : String(err));
@@ -167,8 +183,8 @@ export function creaCoda({ deposito, remoto, adesso = Date.now }) {
 export function applicaCoda(righe, ops) {
   const perId = new Map(righe.map((r) => [r.id, r]));
   for (const op of [...ops].sort((a, b) => a.quando - b.quando)) {
-    if (op.tipo === 'upsert') perId.set(op.id, op.riga);
-    else perId.delete(op.id);
+    if (op.tipo === 'delete') perId.delete(op.id);
+    else if (op.tabella !== 'scelte') perId.set(op.id, op.riga);
   }
   // Date.parse e non confronto di stringhe: il server scrive "+00:00", toISOString scrive "Z"
   return [...perId.values()].sort((a, b) => Date.parse(b.creata_il) - Date.parse(a.creata_il));

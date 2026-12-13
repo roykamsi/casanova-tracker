@@ -1,5 +1,5 @@
 import { list, onStato, sincronizza } from '../../data/store.js';
-import { contaParlate, OBIETTIVO } from '../../lib/stats.js';
+import { contaParlate, combo, OBIETTIVO } from '../../lib/stats.js';
 import { descriviStato } from '../../lib/coda.js';
 import { fromTemplate, ref } from '../dom.js';
 import { onAggiornamento, aggiorna } from '../aggiornamenti.js';
@@ -15,6 +15,9 @@ export function homeView(root) {
   const syncTesto = ref(view, 'syncTesto', HTMLElement);
   const error = ref(view, 'error', HTMLElement);
   const totale = ref(view, 'totale', HTMLElement);
+  const comboEl = ref(view, 'combo', HTMLElement);
+  const comboNumero = ref(view, 'comboNumero', HTMLElement);
+  const comboTesto = ref(view, 'comboTesto', HTMLElement);
 
   list()
     .then((righe) => {
@@ -23,6 +26,11 @@ export function homeView(root) {
       bar.style.width = `${Math.min(n / OBIETTIVO, 1) * 100}%`;
       progress.setAttribute('aria-valuenow', String(n));
       totale.textContent = righe.length === 1 ? '1 voce' : `${righe.length} voci`;
+      // Combo: volte che ho parlato dall'ultimo contatto ottenuto
+      const c = combo(righe);
+      comboNumero.textContent = String(c.serie);
+      comboTesto.textContent = c.contatti > 0 ? "dall'ultimo contatto" : 'senza contatti finora';
+      comboEl.hidden = n === 0;
     })
     .catch((e) => {
       error.textContent = e instanceof Error ? e.message : String(e);

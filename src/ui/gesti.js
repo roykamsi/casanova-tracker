@@ -6,8 +6,8 @@ const MIN_DX = 70;
 /** Oltre questo tempo è un trascinamento lento, non uno swipe. */
 const MAX_MS = 700;
 
-/** Dove lo swipe non deve navigare: grafico (ci scorri il dito sopra), campi di testo, dialog aperti. */
-const ESCLUSI = '.linea, input, textarea, dialog';
+/** Dove lo swipe non deve navigare: grafico (ci scorri il dito sopra), campi di testo, dialog, maniglie del drag & drop. */
+const ESCLUSI = '.linea, input, textarea, dialog, .scelta__maniglia';
 
 export function attivaGesti() {
   /** @type {{ x: number, y: number, t: number } | null} */

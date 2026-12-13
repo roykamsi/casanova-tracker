@@ -1,4 +1,4 @@
-import { list, onStato } from '../../data/store.js';
+import { list, onStato, catalogo } from '../../data/store.js';
 import { raggruppaPerGiorno, riassunto } from '../../lib/storico.js';
 import { titoloGiorno, formatOra } from '../../lib/date.js';
 import { etichettaAzione } from '../../lib/model.js';
@@ -10,8 +10,8 @@ export function storicoView(root) {
   const stato = ref(view, 'stato', HTMLElement);
   const lista = ref(view, 'lista', HTMLElement);
 
-  list()
-    .then((righe) => {
+  Promise.all([list(), catalogo()])
+    .then(([righe, cat]) => {
       if (righe.length === 0) {
         stato.textContent = 'Ancora nessuna interazione. Tocca + per aggiungerne una.';
         return;
@@ -25,7 +25,7 @@ export function storicoView(root) {
         ref(giorno, 'voci', HTMLElement).append(...g.righe.map((r) => {
           const voce = fromTemplate('tpl-storico-voce');
           ref(voce, 'attesa', HTMLElement).dataset.id = r.id;
-          const { contesto, esito } = riassunto(r);
+          const { contesto, esito } = riassunto(r, cat);
           ref(voce, 'link', HTMLAnchorElement).href = `#/modifica/${encodeURIComponent(r.id)}`;
           ref(voce, 'ora', HTMLElement).textContent = formatOra(r.creata_il);
           const badge = ref(voce, 'azione', HTMLElement);

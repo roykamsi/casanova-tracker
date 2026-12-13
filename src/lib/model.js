@@ -1,26 +1,40 @@
-// Definizione unica di campi, opzioni ed etichette, e regole del modulo.
+// Definizione unica di campi, opzioni predefinite ed etichette, e regole del modulo.
 // Le regole rispecchiano i vincoli di supabase/schema.sql: se cambi uno, cambia l'altro.
 // Logica pura (niente DOM, niente rete): testata in tests/model.test.js.
+//
+// Tutti i valori dei campi a scelta sono testo: i Sì/No sono 'true'/'false', i numeri '0'…'6'.
+// Le scelte aggiunte dall'utente hanno come valore un uuid; l'elenco di ogni campo
+// (ordine, nomi, archiviate) è il "catalogo": vedi src/lib/scelte.js.
 
 /** @typedef {'nessuna' | 'vibe_check' | 'dichiarato'} Azione */
-/** @typedef {string | number | boolean | null} Valore */
-/** @typedef {{ value: Valore, label: string }} Opzione */
+/** @typedef {string | null} Valore */
+/**
+ * @typedef {object} Opzione
+ * @property {string} value  quello che finisce nel database
+ * @property {string} label
+ * @property {boolean} [archiviata]  non si sceglie più, ma resta nelle interazioni vecchie
+ * @property {boolean} [fissa]  serve alla logica dell'app (i Sì/No): si rinomina, non si archivia
+ */
 /**
  * @typedef {'luogo' | 'luogo_nuovo' | 'tempo_pre' | 'amici'
- *   | 'motivo' | 'pentimento' | 'vibe' | 'scioltezza' | 'impressione_confermata'} CampoKey
+ *   | 'motivo' | 'pentimento' | 'vibe' | 'scioltezza' | 'impressione_confermata'
+ *   | 'contatto' | 'contatto_tipo'} CampoKey
+ */
+/**
+ * Valori scelti nel modulo. `undefined` = non ancora scelto.
+ * @typedef {Partial<Record<CampoKey, string>>} Valori
  */
 /**
  * @typedef {object} Campo
  * @property {CampoKey} key
  * @property {string} label
  * @property {'tutte' | 'nessuna' | 'parlato'} per  per quali azioni compare
- * @property {Opzione[]} options
+ * @property {(valori: Partial<Record<CampoKey, Valore | undefined>>) => boolean} [se]  compare solo se…
+ * @property {boolean} [puoMancare]  vuoto ammesso nel database (interazioni salvate prima del campo)
+ * @property {Opzione[]} options  le predefinite, prima di ogni personalizzazione
  */
-/**
- * Valori scelti nel modulo. `undefined` = non ancora scelto;
- * `null` è una risposta valida solo per "Impressione confermata?" (= Non so).
- * @typedef {Partial<Record<CampoKey, Valore>>} Valori
- */
+/** Per ogni campo, tutte le sue opzioni (archiviate comprese) nell'ordine scelto. */
+/** @typedef {Record<CampoKey, Opzione[]>} Catalogo */
 /**
  * Una riga della tabella `interazioni` (user_id escluso: lo mette il database).
  * @typedef {object} Interazione
@@ -28,18 +42,22 @@
  * @property {string} creata_il  ISO 8601
  * @property {Azione} azione
  * @property {string} luogo
- * @property {boolean} luogo_nuovo
+ * @property {string} luogo_nuovo
  * @property {string} tempo_pre
- * @property {number} amici
+ * @property {string} amici
  * @property {string | null} motivo
- * @property {boolean | null} pentimento
+ * @property {string | null} pentimento
  * @property {string | null} vibe
- * @property {number | null} scioltezza
- * @property {boolean | null} impressione_confermata
+ * @property {string | null} scioltezza
+ * @property {string | null} impressione_confermata
+ * @property {string | null} contatto  null = non registrato (interazioni salvate prima del campo)
+ * @property {string | null} contatto_tipo  solo il canale (Instagram, Telefono…), mai il contatto
  * @property {string | null} nota
  */
 
 export const NOTA_MAX = 280;
+/** Lunghezza massima del nome di una scelta. */
+export const ETICHETTA_MAX = 30;
 
 /** @type {{ value: Azione, label: string }[]} */
 export const AZIONI = [
@@ -48,14 +66,14 @@ export const AZIONI = [
   { value: 'dichiarato', label: 'Dichiarato' },
 ];
 
-/** @type {Opzione[]} */
-const SI_NO = [
-  { value: true, label: 'Sì' },
-  { value: false, label: 'No' },
+/** @returns {Opzione[]} */
+const siNo = () => [
+  { value: 'true', label: 'Sì', fissa: true },
+  { value: 'false', label: 'No', fissa: true },
 ];
 
 /** In ordine di compilazione. */
-/** @type {Campo[]} */
+/** @type {readonly Campo[]} */
 export const CAMPI = [
   {
     key: 'luogo', label: 'Luogo', per: 'tutte',
@@ -68,7 +86,7 @@ export const CAMPI = [
       { value: 'altro', label: 'Altro' },
     ],
   },
-  { key: 'luogo_nuovo', label: 'Luogo nuovo?', per: 'tutte', options: SI_NO },
+  { key: 'luogo_nuovo', label: 'Luogo nuovo?', per: 'tutte', options: siNo() },
   {
     key: 'tempo_pre', label: 'Tempo pre-approccio', per: 'tutte',
     options: [
@@ -81,13 +99,9 @@ export const CAMPI = [
   {
     key: 'amici', label: 'Con amici', per: 'tutte',
     options: [
-      { value: 0, label: 'Da solo' },
-      { value: 1, label: '1' },
-      { value: 2, label: '2' },
-      { value: 3, label: '3' },
-      { value: 4, label: '4' },
-      { value: 5, label: '5' },
-      { value: 6, label: '6+' },
+      { value: '0', label: 'Da solo' },
+      ...['1', '2', '3', '4', '5'].map((n) => ({ value: n, label: n })),
+      { value: '6', label: '6+' },
     ],
   },
   {
@@ -98,7 +112,7 @@ export const CAMPI = [
       { value: 'previsione', label: 'Previsione' },
     ],
   },
-  { key: 'pentimento', label: 'Mi pento?', per: 'nessuna', options: SI_NO },
+  { key: 'pentimento', label: 'Mi pento?', per: 'nessuna', options: siNo() },
   {
     key: 'vibe', label: 'Vibe', per: 'parlato',
     options: [
@@ -109,13 +123,38 @@ export const CAMPI = [
   },
   {
     key: 'scioltezza', label: 'Scioltezza', per: 'parlato',
-    options: [1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) })),
+    options: ['1', '2', '3', '4', '5'].map((n) => ({ value: n, label: n })),
   },
   {
     key: 'impressione_confermata', label: 'Impressione confermata?', per: 'parlato',
-    options: [...SI_NO, { value: null, label: 'Non so' }],
+    options: [...siNo(), { value: 'non_so', label: 'Non so' }],
+  },
+  { key: 'contatto', label: 'Contatto ottenuto?', per: 'parlato', puoMancare: true, options: siNo() },
+  {
+    key: 'contatto_tipo', label: 'Contatto via', per: 'parlato', se: (v) => v.contatto === 'true',
+    options: [
+      { value: 'instagram', label: 'Instagram' },
+      { value: 'telefono', label: 'Telefono' },
+    ],
   },
 ];
+
+/** Il catalogo senza personalizzazioni (copia: si può modificare). */
+/** @returns {Catalogo} */
+export function catalogoBase() {
+  return /** @type {Catalogo} */ (Object.fromEntries(CAMPI.map((c) => [c.key, c.options.map((o) => ({ ...o }))])));
+}
+
+const BASE = catalogoBase();
+
+/**
+ * Le opzioni che si possono scegliere ora (non archiviate), nell'ordine del catalogo.
+ * @param {Catalogo} catalogo
+ * @param {CampoKey} key
+ */
+export function attive(catalogo, key) {
+  return catalogo[key].filter((o) => !o.archiviata);
+}
 
 /** @param {CampoKey} key */
 export function campo(key) {
@@ -125,17 +164,23 @@ export function campo(key) {
 }
 
 /**
+ * Il campo compare per questa azione (e, se dipende da un'altra risposta, per questi valori)?
  * @param {Campo} c
  * @param {Azione} azione
+ * @param {Partial<Record<CampoKey, Valore | undefined>>} [valori]
  */
-export function pertinente(c, azione) {
-  if (c.per === 'tutte') return true;
-  return (c.per === 'nessuna') === (azione === 'nessuna');
+export function pertinente(c, azione, valori = {}) {
+  if (c.per !== 'tutte' && (c.per === 'nessuna') !== (azione === 'nessuna')) return false;
+  return c.se ? c.se(valori) : true;
 }
 
-/** @param {Azione} azione  Campi a scelta che compaiono per questa azione, in ordine. */
-export function campiPer(azione) {
-  return CAMPI.filter((c) => pertinente(c, azione));
+/**
+ * Campi a scelta che compaiono per questa azione e questi valori, in ordine.
+ * @param {Azione} azione
+ * @param {Partial<Record<CampoKey, Valore | undefined>>} [valori]
+ */
+export function campiPer(azione, valori = {}) {
+  return CAMPI.filter((c) => pertinente(c, azione, valori));
 }
 
 /**
@@ -147,7 +192,8 @@ export function campiPer(azione) {
  * @returns {CampoKey | null}
  */
 export function prossimoVuoto(azione, valori, dopo = null) {
-  const lista = campiPer(azione);
+  const lista = campiPer(azione, valori);
+  // `dopo` può essere sparito dalla lista (es. "Contatto via" dopo aver risposto No): si riparte da capo
   const start = dopo ? lista.findIndex((c) => c.key === dopo) + 1 : 0;
   for (let i = 0; i < lista.length; i++) {
     const c = lista[(start + i) % lista.length];
@@ -165,7 +211,7 @@ export function completo(azione, valori) {
 }
 
 /**
- * Cambiando tab si tengono solo i valori pertinenti alla nuova azione.
+ * Tiene solo i valori pertinenti (cambiando tab, o cambiando una risposta da cui dipende un campo).
  * @param {Valori} valori
  * @param {Azione} azione
  * @returns {Valori}
@@ -173,20 +219,24 @@ export function completo(azione, valori) {
 export function cambiaAzione(valori, azione) {
   /** @type {Valori} */
   const out = {};
-  for (const c of campiPer(azione)) {
+  for (const c of campiPer(azione, valori)) {
     if (valori[c.key] !== undefined) out[c.key] = valori[c.key];
   }
   return out;
 }
 
 /**
- * Etichetta da mostrare per un valore ('' se non scelto).
+ * Etichetta da mostrare per un valore ('' se non scelto). Cerca anche tra le archiviate.
  * @param {CampoKey} key
  * @param {Valore | undefined} value
+ * @param {Catalogo} [catalogo]
  */
-export function etichetta(key, value) {
+export function etichetta(key, value, catalogo = BASE) {
   if (value === undefined) return '';
-  return campo(key).options.find((o) => o.value === value)?.label ?? String(value);
+  if (value === null) return key === 'contatto' ? 'Non registrato' : '';
+  return catalogo[key].find((o) => o.value === value)?.label
+    ?? BASE[key].find((o) => o.value === value)?.label
+    ?? 'Scelta sconosciuta';
 }
 
 /**
@@ -198,7 +248,7 @@ export function costruisciRiga({ id, creata_il, azione, valori, nota }) {
   /** @type {Record<string, unknown>} */
   const riga = { id, creata_il, azione };
   for (const c of CAMPI) {
-    riga[c.key] = pertinente(c, azione) ? (valori[c.key] ?? null) : null;
+    riga[c.key] = pertinente(c, azione, valori) ? (valori[c.key] ?? null) : null;
   }
   const testo = nota.trim();
   riga.nota = testo === '' ? null : testo;
@@ -206,25 +256,53 @@ export function costruisciRiga({ id, creata_il, azione, valori, nota }) {
 }
 
 /**
- * Da una riga salvata al modulo (per la modifica).
+ * Da una riga salvata al modulo (per la modifica). Un campo vuoto (es. contatto
+ * "non registrato") resta da compilare.
  * @param {Interazione} riga
  */
 export function daRiga(riga) {
   /** @type {Valori} */
   const valori = {};
-  for (const c of campiPer(riga.azione)) valori[c.key] = riga[c.key];
+  for (const c of campiPer(riga.azione, riga)) {
+    const v = riga[c.key];
+    if (v !== null) valori[c.key] = v;
+  }
   return { id: riga.id, creata_il: riga.creata_il, azione: riga.azione, valori, nota: riga.nota ?? '' };
+}
+
+/**
+ * Riga arrivata da fuori (server, copia locale, backup) nella forma attuale:
+ * valori a scelta come testo (true → 'true', 3 → '3'), "non so" vecchio (null) → 'non_so',
+ * campi nuovi mancanti → null. Non controlla niente: per quello c'è validaRiga.
+ * @template {Record<string, any>} T
+ * @param {T} r
+ * @returns {T}
+ */
+export function aggiornaRiga(r) {
+  if (r === null || typeof r !== 'object') return r;
+  /** @type {Record<string, any>} */
+  const out = { ...r };
+  for (const c of CAMPI) {
+    const v = r[c.key];
+    out[c.key] = v === null || v === undefined ? null : typeof v === 'object' ? v : String(v);
+  }
+  if (r.azione !== 'nessuna' && out.impressione_confermata === null && 'vibe' in r) {
+    out.impressione_confermata = 'non_so';
+  }
+  return /** @type {T} */ (out);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Controlla una riga come farebbe il database. Restituisce gli errori in italiano
- * (array vuoto = valida). Usata prima di salvare e per l'import JSON.
+ * Controlla una riga come farebbe il database, più: ogni valore deve essere una scelta
+ * del catalogo (anche archiviata). Restituisce gli errori in italiano (array vuoto = valida).
+ * Usata prima di salvare e per l'import JSON.
  * @param {any} r
+ * @param {Catalogo} [catalogo]
  * @returns {string[]}
  */
-export function validaRiga(r) {
+export function validaRiga(r, catalogo = BASE) {
   if (r === null || typeof r !== 'object') return ['non è un oggetto'];
   /** @type {string[]} */
   const errori = [];
@@ -237,14 +315,13 @@ export function validaRiga(r) {
 
   for (const c of CAMPI) {
     const v = r[c.key];
-    if (!pertinente(c, azione)) {
-      if (v !== null && v !== undefined) errori.push(`${c.label}: deve essere vuoto per "${etichettaAzione(azione)}"`);
+    if (!pertinente(c, azione, r)) {
+      if (v !== null && v !== undefined) errori.push(`${c.label}: deve essere vuoto qui`);
       continue;
     }
-    const ammessi = c.options.map((o) => o.value);
-    if (v === undefined || (v === null && !ammessi.includes(null))) {
-      errori.push(`${c.label}: obbligatorio`);
-    } else if (!ammessi.includes(v)) {
+    if (v === null || v === undefined) {
+      if (!c.puoMancare) errori.push(`${c.label}: obbligatorio`);
+    } else if (typeof v !== 'string' || !catalogo[c.key].some((o) => o.value === v)) {
       errori.push(`${c.label}: valore non ammesso (${JSON.stringify(v)})`);
     }
   }

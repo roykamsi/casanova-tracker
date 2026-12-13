@@ -1,10 +1,11 @@
 import {
-  AZIONI, CAMPI, NOTA_MAX, campo, pertinente, prossimoVuoto, completo, cambiaAzione,
-  etichetta, etichettaAzione, costruisciRiga, daRiga, validaRiga, lunghezza,
+  AZIONI, CAMPI, NOTA_MAX, ETICHETTA_MAX, campo, pertinente, prossimoVuoto, completo, cambiaAzione,
+  etichetta, etichettaAzione, costruisciRiga, daRiga, validaRiga, lunghezza, catalogoBase, attive,
 } from '../../lib/model.js';
+import { aggiungi, problemaEtichetta } from '../../lib/scelte.js';
 import { toLocalInput, fromLocalInput, formatGiornoOra } from '../../lib/date.js';
 import { uuid } from '../../lib/uuid.js';
-import { save, get, remove } from '../../data/store.js';
+import { save, get, remove, importa, catalogo, catalogoInMemoria, salvaScelte } from '../../data/store.js';
 import { fromTemplate, ref, conferma } from '../dom.js';
 import { torna, proteggiIndietro } from '../router.js';
 
@@ -16,6 +17,8 @@ import { torna, proteggiIndietro } from '../router.js';
 
 /** Entro quanto deve arrivare il secondo tocco su "indietro" per uscire con modifiche in corso. */
 const DOPPIO_TOCCO_MS = 1000;
+/** Quante interazioni uguali si possono salvare in un colpo. */
+const QUANTITA_MAX = 20;
 
 /**
  * Nuova interazione (#/nuova) o modifica di una esistente (#/modifica/:id).
@@ -45,6 +48,26 @@ export function inserimentoView(root, params) {
   const indietro = ref(view, 'indietro', HTMLButtonElement);
   const avviso = ref(view, 'avviso', HTMLElement);
   const dialogElimina = ref(view, 'dialogElimina', HTMLDialogElement);
+  const sheetAggiungi = ref(view, 'sheetAggiungi', HTMLButtonElement);
+  const dialogScelta = ref(view, 'dialogScelta', HTMLDialogElement);
+  const dialogSceltaTitolo = ref(view, 'dialogSceltaTitolo', HTMLElement);
+  const sceltaNome = ref(view, 'sceltaNome', HTMLInputElement);
+  const sceltaErrore = ref(view, 'sceltaErrore', HTMLElement);
+  const quantita = ref(view, 'quantita', HTMLElement);
+  const quantitaNumero = ref(view, 'quantitaNumero', HTMLElement);
+  const quantitaMeno = ref(view, 'quantitaMeno', HTMLButtonElement);
+  const quantitaPiu = ref(view, 'quantitaPiu', HTMLButtonElement);
+
+  /** Le scelte di ogni campo: subito quelle già note, poi dal dispositivo e dal server. */
+  let cat = catalogoInMemoria() ?? catalogoBase();
+  /** @param {import('../../lib/model.js').Catalogo} nuovo */
+  const usaCatalogo = (nuovo) => {
+    cat = nuovo;
+    grigliaDi = null; // ridisegna la griglia con le scelte aggiornate
+    render();
+  };
+  catalogo({ rete: false }).then(usaCatalogo).then(() => catalogo()).then(usaCatalogo)
+    .catch((e) => console.error('Scelte non caricate', e));
 
   const state = {
     id: params.id ?? uuid(),
@@ -57,6 +80,8 @@ export function inserimentoView(root, params) {
     /** In modifica: data originale, per non perdere i secondi se "Giorno" non cambia. */
     /** @type {{ giorno: string, creata_il: string } | null} */ originale: null,
     caricamento: modifica,
+    /** Quante interazioni identiche salvare (solo per una nuova). */
+    quantita: 1,
     saving: false,
     error: '',
   };
@@ -87,6 +112,8 @@ export function inserimentoView(root, params) {
   back.href = modifica ? '#/storico' : '#/';
   backLabel.textContent = modifica ? 'Storico' : 'Home';
   elimina.hidden = !modifica;
+  quantita.hidden = modifica;
+  sceltaNome.maxLength = ETICHETTA_MAX;
 
   if (modifica) {
     get(state.id)
@@ -142,10 +169,73 @@ export function inserimentoView(root, params) {
     const cell = /** @type {HTMLElement} */ (e.target).closest('[data-index]');
     if (!(cell instanceof HTMLElement) || !state.attivo) return;
     if (state.attivo === 'azione') return scegliAzione(AZIONI[Number(cell.dataset.index)].value);
-    const scelta = campo(state.attivo).options[Number(cell.dataset.index)];
-    state.valori = { ...state.valori, [state.attivo]: scelta.value };
-    state.attivo = prossimoVuoto(state.azione, state.valori, state.attivo);
+    scegli(state.attivo, attive(cat, state.attivo)[Number(cell.dataset.index)].value);
+  });
+
+  /**
+   * Compila un campo e passa al prossimo vuoto. cambiaAzione toglie i campi che non
+   * servono più (es. "Contatto via" se il contatto passa a No).
+   * @param {CampoKey} key
+   * @param {string} valore
+   */
+  function scegli(key, valore) {
+    state.valori = cambiaAzione({ ...state.valori, [key]: valore }, state.azione);
+    state.attivo = prossimoVuoto(state.azione, state.valori, key);
     state.error = '';
+    render();
+  }
+
+  // "+" nel pannello: nuova scelta per il campo aperto, subito selezionata
+  sheetAggiungi.addEventListener('click', () => {
+    const key = state.attivo;
+    if (!key || key === 'azione') return;
+    dialogSceltaTitolo.textContent = `Nuova scelta · ${campo(key).label}`;
+    sceltaNome.value = '';
+    sceltaErrore.hidden = true;
+    dialogScelta.returnValue = '';
+    dialogScelta.showModal();
+    sceltaNome.focus();
+  });
+  sceltaNome.addEventListener('input', () => { sceltaErrore.hidden = true; });
+  // Invio = Aggiungi (altrimenti il form userebbe il primo pulsante, "Annulla")
+  sceltaNome.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    dialogScelta.querySelector('button[value="ok"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  dialogScelta.addEventListener('submit', (e) => {
+    const key = state.attivo;
+    const submitter = /** @type {SubmitEvent} */ (e).submitter;
+    if (!(submitter instanceof HTMLButtonElement) || submitter.value !== 'ok' || !key || key === 'azione') return;
+    const problema = problemaEtichetta(cat[key], sceltaNome.value);
+    // Esiste già tra le attive: niente doppione, la scelgo e basta
+    const esistente = attive(cat, key).find((o) => o.label.toLocaleLowerCase('it') === sceltaNome.value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('it'));
+    if (problema && !esistente) {
+      e.preventDefault();
+      sceltaErrore.textContent = problema;
+      sceltaErrore.hidden = false;
+      return;
+    }
+    if (esistente) {
+      scegli(key, esistente.value);
+      return;
+    }
+    const { opzioni, valore } = aggiungi(cat[key], sceltaNome.value, uuid());
+    cat = { ...cat, [key]: opzioni };
+    grigliaDi = null;
+    salvaScelte(key, opzioni).catch((err) => {
+      state.error = `Scelta non salvata. ${err instanceof Error ? err.message : err}`;
+      render();
+    });
+    scegli(key, valore);
+  });
+
+  quantitaMeno.addEventListener('click', () => {
+    state.quantita = Math.max(1, state.quantita - 1);
+    render();
+  });
+  quantitaPiu.addEventListener('click', () => {
+    state.quantita = Math.min(QUANTITA_MAX, state.quantita + 1);
     render();
   });
 
@@ -181,7 +271,7 @@ export function inserimentoView(root, params) {
       return render();
     }
     const riga = costruisciRiga({ ...state, creata_il });
-    const errori = validaRiga(riga);
+    const errori = validaRiga(riga, cat);
     if (errori.length) {
       state.error = errori.join(' · ');
       return render();
@@ -190,7 +280,15 @@ export function inserimentoView(root, params) {
     state.error = '';
     render();
     try {
-      await save(riga);
+      if (state.quantita > 1) {
+        // Stesso giorno, luogo e ora: copie con id nuovo, un secondo dopo l'altra (per l'ordine nello storico)
+        const base = Date.parse(creata_il);
+        await importa(Array.from({ length: state.quantita }, (_, i) => (i === 0 ? riga : {
+          ...riga, id: uuid(), creata_il: new Date(base + i * 1000).toISOString(),
+        })));
+      } else {
+        await save(riga);
+      }
       partenza = istantanea(); // salvato: niente più da proteggere
       torna(fallback);
     } catch (err) {
@@ -218,7 +316,7 @@ export function inserimentoView(root, params) {
   // ---------- Uscita: doppio tocco se ci sono modifiche non salvate ----------
 
   const fallback = modifica ? '/storico' : '/';
-  const istantanea = () => JSON.stringify([state.azione, state.valori, state.nota.trim(), state.giorno]);
+  const istantanea = () => JSON.stringify([state.azione, state.valori, state.nota.trim(), state.giorno, state.quantita]);
   let partenza = istantanea();
   /** @type {HTMLElement | null} */
   let armato = null;
@@ -291,9 +389,9 @@ export function inserimentoView(root, params) {
 
     for (const c of CAMPI) {
       const btn = /** @type {HTMLButtonElement} */ (righeEl.get(c.key));
-      btn.hidden = !pertinente(c, state.azione);
+      btn.hidden = !pertinente(c, state.azione, state.valori);
       btn.classList.toggle('row--active', state.attivo === c.key);
-      ref(btn, 'value', HTMLElement).textContent = etichetta(c.key, state.valori[c.key]);
+      ref(btn, 'value', HTMLElement).textContent = etichetta(c.key, state.valori[c.key], cat);
     }
 
     notaContatore.textContent = state.nota ? `${lunghezza(state.nota)}/${NOTA_MAX}` : '';
@@ -305,8 +403,9 @@ export function inserimentoView(root, params) {
       const passo = state.attivo;
       const c = passo === 'azione'
         ? { label: 'Azione', options: AZIONI, scelto: state.azione }
-        : { ...campo(passo), scelto: state.valori[passo] };
+        : { label: campo(passo).label, options: attive(cat, passo), scelto: state.valori[passo] };
       sheetTitle.textContent = c.label;
+      sheetAggiungi.hidden = passo === 'azione';
       if (grigliaDi !== passo) {
         const celle = c.options.map((o, i) => {
           const cell = fromTemplate('tpl-cella').firstElementChild;
@@ -333,7 +432,10 @@ export function inserimentoView(root, params) {
     attivoPrima = state.attivo;
 
     salva.disabled = state.saving || !completo(state.azione, state.valori);
-    salva.textContent = state.saving ? 'Salvataggio…' : 'Salva';
+    salva.textContent = state.saving ? 'Salvataggio…' : state.quantita > 1 ? `Salva ${state.quantita}` : 'Salva';
+    quantitaNumero.textContent = String(state.quantita);
+    quantitaMeno.disabled = state.saving || state.quantita <= 1;
+    quantitaPiu.disabled = state.saving || state.quantita >= QUANTITA_MAX;
     elimina.disabled = state.saving;
     indietro.disabled = state.saving;
 

@@ -3,13 +3,18 @@
 // salvare funziona anche senza rete. Le letture usano il server se risponde,
 // altrimenti l'ultima copia scaricata; in entrambi i casi con sopra le modifiche ancora in coda.
 import { supabase } from './supabase.js';
-import { depositoCoda, copiaLocale, svuotaTutto } from './locale.js';
+import { depositoCoda, copiaLocale, scelteLocali, svuotaTutto } from './locale.js';
 import { creaCoda, applicaCoda, eTransitorio } from '../lib/coda.js';
+import { aggiornaRiga } from '../lib/model.js';
+import { unisci, daSalvare, campoValido } from '../lib/scelte.js';
 
 /** @typedef {import('../lib/model.js').Interazione} Interazione */
 /** @typedef {import('../lib/coda.js').StatoCoda & { offline: boolean }} StatoSync */
+/** @typedef {import('../lib/model.js').Catalogo} Catalogo */
+/** @typedef {import('../lib/model.js').CampoKey} CampoKey */
+/** @typedef {import('../lib/model.js').Opzione} Opzione */
 
-const COLONNE = 'id, creata_il, azione, luogo, luogo_nuovo, tempo_pre, amici, motivo, pentimento, vibe, scioltezza, impressione_confermata, nota';
+const COLONNE = 'id, creata_il, azione, luogo, luogo_nuovo, tempo_pre, amici, motivo, pentimento, vibe, scioltezza, impressione_confermata, contatto, contatto_tipo, nota';
 
 /**
  * Errore di Supabase → Error che conserva il codice, per distinguere rete assente da riga rifiutata.
@@ -24,6 +29,12 @@ const coda = creaCoda({
       const { error } = await supabase.from('interazioni').upsert(riga);
       if (error) throw errore(error);
       await copiaLocale.metti(riga);
+    },
+    async upsertScelte({ campo, opzioni }) {
+      const { error } = await supabase.from('scelte')
+        .upsert({ campo, opzioni, aggiornata_il: new Date().toISOString() }, { onConflict: 'user_id,campo' });
+      if (error) throw errore(error);
+      await scelteLocali.metti({ campo, opzioni });
     },
     async elimina(id) {
       const { error } = await supabase.from('interazioni').delete().eq('id', id);
@@ -99,7 +110,8 @@ export async function list() {
     }
   }
   righe ??= await copiaLocale.tutte();
-  return applicaCoda(righe, await coda.pendenti());
+  // aggiornaRiga: la copia locale (o la coda) può avere righe scritte da una versione precedente
+  return applicaCoda(righe, await coda.pendenti()).map(aggiornaRiga);
 }
 
 /**
@@ -117,18 +129,19 @@ export async function save(riga) {
  */
 export async function get(id) {
   const op = (await coda.pendenti()).find((o) => o.id === id);
-  if (op) return op.tipo === 'upsert' ? op.riga : null;
+  if (op) return op.tipo === 'upsert' && !op.tabella ? aggiornaRiga(op.riga) : null;
   if (navigator.onLine) {
     try {
       const { data, error } = await supabase.from('interazioni').select(COLONNE).eq('id', id).maybeSingle();
       if (error) throw errore(error);
-      return /** @type {Interazione | null} */ (data);
+      return data ? aggiornaRiga(/** @type {Interazione} */ (data)) : null;
     } catch (err) {
       if (!eTransitorio(err)) throw err;
       segnaOffline(true);
     }
   }
-  return copiaLocale.una(id);
+  const locale = await copiaLocale.una(id);
+  return locale ? aggiornaRiga(locale) : null;
 }
 
 /** @param {string} id */
@@ -138,10 +151,15 @@ export async function remove(id) {
 }
 
 /**
- * Mette in coda molte righe (import da backup) e poi le invia in un solo giro.
+ * Mette in coda molte righe (più interazioni insieme, import da backup) e scelte nuove,
+ * poi le invia in un solo giro. Le scelte prima: le righe possono usarle.
  * @param {Interazione[]} righe
+ * @param {Partial<Record<CampoKey, Opzione[]>>} [scelte]
  */
-export async function importa(righe) {
+export async function importa(righe, scelte = {}) {
+  for (const [campo, opzioni] of Object.entries(scelte)) {
+    if (campoValido(campo) && opzioni) await accodaScelte(campo, opzioni);
+  }
   for (const riga of righe) await coda.accoda({ tipo: 'upsert', riga });
   sincronizza();
 }
@@ -151,8 +169,72 @@ export async function nonInviate() {
   return (await coda.pendenti()).length;
 }
 
+// ---------- Scelte personalizzate ----------
+
+/** Ultimo catalogo noto in questa sessione, per averlo subito senza aspettare IndexedDB. */
+/** @type {Catalogo | null} */
+let ultimoCatalogo = null;
+
+/**
+ * Le scelte di ogni campo: dal server se `rete` e risponde, altrimenti dall'ultima copia,
+ * con sopra le modifiche ancora in coda. Non lancia: al peggio restano le predefinite.
+ * @param {{ rete?: boolean }} [opzioni]
+ * @returns {Promise<Catalogo>}
+ */
+export async function catalogo({ rete = true } = {}) {
+  /** @type {{ campo: string, opzioni: unknown }[] | null} */
+  let righe = null;
+  if (rete && navigator.onLine && !offline) {
+    try {
+      const { data, error } = await supabase.from('scelte').select('campo, opzioni');
+      if (error) throw errore(error);
+      righe = /** @type {{ campo: string, opzioni: unknown }[]} */ (data);
+      await scelteLocali.sostituisci(righe);
+    } catch (err) {
+      if (eTransitorio(err)) segnaOffline(true);
+      else console.error('Scelte non lette dal server', err);
+    }
+  }
+  try {
+    righe ??= await scelteLocali.tutte();
+  } catch (err) {
+    console.error('Scelte locali non lette', err);
+    righe = [];
+  }
+  /** @type {import('../lib/scelte.js').SceltePerCampo} */
+  const perCampo = {};
+  for (const r of righe) if (campoValido(r.campo) && Array.isArray(r.opzioni)) perCampo[r.campo] = r.opzioni;
+  for (const op of await coda.pendenti()) {
+    if (op.tipo === 'upsert' && op.tabella === 'scelte') perCampo[op.riga.campo] = op.riga.opzioni;
+  }
+  ultimoCatalogo = unisci(perCampo);
+  return ultimoCatalogo;
+}
+
+/** Il catalogo già caricato in questa sessione, se c'è (per disegnare subito). */
+export function catalogoInMemoria() {
+  return ultimoCatalogo;
+}
+
+/**
+ * Salva l'elenco intero di un campo (aggiunta, nome, ordine, archivio).
+ * @param {CampoKey} campo
+ * @param {Opzione[]} opzioni
+ */
+export async function salvaScelte(campo, opzioni) {
+  await accodaScelte(campo, opzioni);
+  if (ultimoCatalogo) ultimoCatalogo = { ...ultimoCatalogo, [campo]: opzioni };
+  sincronizza();
+}
+
+/** @param {CampoKey} campo @param {Opzione[]} opzioni */
+function accodaScelte(campo, opzioni) {
+  return coda.accoda({ tipo: 'upsert', tabella: 'scelte', riga: { id: `scelte:${campo}`, campo, opzioni: daSalvare(opzioni) } });
+}
+
 /** Cancella dal dispositivo coda e copia locale (all'uscita). */
 export async function dimenticaDispositivo() {
+  ultimoCatalogo = null;
   await svuotaTutto();
   await coda.avvisa();
 }
@@ -163,5 +245,5 @@ async function scarica() {
     .select(COLONNE)
     .order('creata_il', { ascending: false });
   if (error) throw errore(error);
-  return /** @type {Interazione[]} */ (data);
+  return /** @type {Interazione[]} */ (data).map(aggiornaRiga);
 }

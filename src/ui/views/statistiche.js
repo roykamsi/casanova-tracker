@@ -1,4 +1,4 @@
-import { list } from '../../data/store.js';
+import { list, catalogo } from '../../data/store.js';
 import {
   riepilogo, perLuogo, motiviNonParlato, andamentoScioltezza, impressioni, FINESTRA_MEDIA,
 } from '../../lib/stats.js';
@@ -15,6 +15,7 @@ export function statisticheView(root) {
     kpiTotale: ref(view, 'kpiTotale', HTMLElement),
     kpiParlate: ref(view, 'kpiParlate', HTMLElement),
     kpiRimpianti: ref(view, 'kpiRimpianti', HTMLElement),
+    kpiContatti: ref(view, 'kpiContatti', HTMLElement),
     cardLuoghi: ref(view, 'cardLuoghi', HTMLElement),
     luoghi: ref(view, 'luoghi', HTMLElement),
     tabellaLuoghi: ref(view, 'tabellaLuoghi', HTMLElement),
@@ -41,8 +42,8 @@ export function statisticheView(root) {
   const onResize = () => ridisegna?.();
   window.addEventListener('resize', onResize);
 
-  list()
-    .then((righe) => {
+  Promise.all([list(), catalogo()])
+    .then(([righe, cat]) => {
       if (righe.length === 0) {
         r.stato.textContent = 'Ancora nessun dato. Le statistiche compaiono dopo la prima interazione.';
         return;
@@ -54,10 +55,11 @@ export function statisticheView(root) {
       r.kpiTotale.textContent = String(tot.totale);
       r.kpiParlate.textContent = String(tot.parlate);
       r.kpiRimpianti.textContent = String(tot.rimpianti);
+      r.kpiContatti.textContent = String(tot.contatti);
       r.kpi.hidden = false;
 
       // Per luogo: barre ordinate, un solo colore
-      const luoghi = perLuogo(righe);
+      const luoghi = perLuogo(righe, cat);
       const maxLuogo = Math.max(1, ...luoghi.map((l) => l.totale));
       r.luoghi.replaceChildren(...luoghi.map((l) =>
         barra(l.label, String(l.totale), l.totale / maxLuogo, [{ valore: l.totale, classe: 'seg--accent' }])));
@@ -68,7 +70,7 @@ export function statisticheView(root) {
       r.cardLuoghi.hidden = false;
 
       // Motivi: barra in due parti, rimpianti in evidenza
-      const motivi = motiviNonParlato(righe);
+      const motivi = motiviNonParlato(righe, cat);
       const maxMotivo = Math.max(...motivi.map((m) => m.totale));
       r.cardMotivi.hidden = false;
       if (maxMotivo === 0) {

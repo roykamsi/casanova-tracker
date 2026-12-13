@@ -11,7 +11,7 @@
 // VERSIONE e FILE li scrive `npm run sw`: cambia un byte di un file → cambia la versione → aggiornamento.
 
 // <generato da scripts/aggiorna-sw.js: non modificare a mano>
-const VERSIONE = '09a53a645539';
+const VERSIONE = 'f1a47ed09827';
 const FILE = [
   'config.js',
   'css/app.css',
@@ -30,6 +30,7 @@ const FILE = [
   'src/lib/coda.js',
   'src/lib/date.js',
   'src/lib/model.js',
+  'src/lib/scelte.js',
   'src/lib/stats.js',
   'src/lib/storico.js',
   'src/lib/uuid.js',
@@ -44,6 +45,7 @@ const FILE = [
   'src/ui/views/impostazioni.js',
   'src/ui/views/inserimento.js',
   'src/ui/views/login.js',
+  'src/ui/views/scelte.js',
   'src/ui/views/statistiche.js',
   'src/ui/views/storico.js',
   'vendor/supabase.js',

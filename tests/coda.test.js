@@ -30,6 +30,8 @@ function remotoFinto(guasto = (/** @type {string} */ _chiamata) => {}) {
     chiamate,
     /** @param {Interazione} riga */
     upsert: async (riga) => { guasto(`upsert ${riga.id}`); chiamate.push(`upsert ${riga.id} ${riga.nota ?? ''}`.trim()); },
+    /** @param {import('../src/lib/coda.js').RigaScelte} r */
+    upsertScelte: async (r) => { guasto(`scelte ${r.campo}`); chiamate.push(`scelte ${r.campo}`); },
     /** @param {string} id */
     elimina: async (id) => { guasto(`delete ${id}`); chiamate.push(`delete ${id}`); },
   };
@@ -38,8 +40,9 @@ function remotoFinto(guasto = (/** @type {string} */ _chiamata) => {}) {
 /** @param {string} id @param {string} creata_il @param {string | null} [nota] @returns {Interazione} */
 function riga(id, creata_il = '2026-12-01T10:00:00.000Z', nota = null) {
   return {
-    id, creata_il, azione: 'vibe_check', luogo: 'bar', luogo_nuovo: false, tempo_pre: 'subito', amici: 0,
-    motivo: null, pentimento: null, vibe: 'aperta', scioltezza: 3, impressione_confermata: null, nota,
+    id, creata_il, azione: 'vibe_check', luogo: 'bar', luogo_nuovo: 'false', tempo_pre: 'subito', amici: '0',
+    motivo: null, pentimento: null, vibe: 'aperta', scioltezza: '3', impressione_confermata: 'non_so',
+    contatto: 'false', contatto_tipo: null, nota,
   };
 }
 
@@ -54,7 +57,7 @@ test('una sola operazione per id: vince l\'ultima', async () => {
   await coda.accoda({ tipo: 'upsert', riga: riga('b') });
   let ops = await coda.pendenti();
   assert.equal(ops.length, 2);
-  assert.equal(ops[0].tipo === 'upsert' && ops[0].riga.nota, 'dopo');
+  assert.equal(ops[0].tipo === 'upsert' && !ops[0].tabella && ops[0].riga.nota, 'dopo');
   assert.ok(ops[0].quando > 1000, 'quando cresce anche se l\'orologio è fermo');
 
   await coda.accoda({ tipo: 'delete', id: 'a' });
@@ -140,6 +143,7 @@ test('modifica fatta mentre la versione precedente è in viaggio: non va persa',
       chiamate.push(r.nota ?? '');
       if (r.nota === 'v1') await new Promise((ok) => { sblocca = () => ok(undefined); });
     },
+    upsertScelte: async () => {},
     elimina: async () => {},
   };
   const coda = creaCoda({ deposito, remoto });
@@ -195,6 +199,18 @@ test('applicaCoda: sovrappone modifiche ed eliminazioni, ordina dalla più recen
   const viste = applicaCoda(server, ops);
   assert.deepEqual(viste.map((r) => `${r.id} ${r.nota ?? ''}`.trim()), ['c', 'a locale']);
   assert.deepEqual(applicaCoda(server, []).map((r) => r.id), ['b', 'a']);
+});
+
+test('scelte: vanno alla loro tabella, nell\'ordine, e non compaiono tra le interazioni', async () => {
+  const deposito = depositoFinto();
+  const remoto = remotoFinto();
+  const coda = creaCoda({ deposito, remoto });
+  const scelte = { id: 'scelte:luogo', campo: /** @type {const} */ ('luogo'), opzioni: [{ valore: 'bar', etichetta: 'Pub', archiviata: false }] };
+  await coda.accoda({ tipo: 'upsert', tabella: 'scelte', riga: scelte });
+  await coda.accoda({ tipo: 'upsert', riga: riga('a') });
+  assert.deepEqual(applicaCoda([], await coda.pendenti()).map((r) => r.id), ['a']);
+  await coda.sincronizza();
+  assert.deepEqual(remoto.chiamate, ['scelte luogo', 'upsert a']);
 });
 
 test('eTransitorio: rete e sessione si riprovano, dati rifiutati no', () => {

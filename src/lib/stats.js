@@ -1,8 +1,10 @@
 // Calcoli delle statistiche. Logica pura (niente DOM, niente rete):
 // testata in tests/stats.test.js.
-import { campo } from './model.js';
+import { catalogoBase } from './model.js';
 
 /** @typedef {import('./model.js').Interazione} Interazione */
+/** @typedef {import('./model.js').Catalogo} Catalogo */
+/** @typedef {import('./model.js').Opzione} Opzione */
 
 export const OBIETTIVO = 100;
 /** Quante interazioni entrano nella media mobile della scioltezza. */
@@ -26,18 +28,49 @@ export function contaParlate(righe) {
 export function riepilogo(righe) {
   const parlate = contaParlate(righe);
   const nonParlate = righe.length - parlate;
-  const rimpianti = righe.filter((r) => r.azione === 'nessuna' && r.pentimento === true).length;
-  return { totale: righe.length, parlate, nonParlate, rimpianti };
+  const rimpianti = righe.filter((r) => r.azione === 'nessuna' && r.pentimento === 'true').length;
+  const contatti = righe.filter((r) => haParlato(r) && r.contatto === 'true').length;
+  return { totale: righe.length, parlate, nonParlate, rimpianti, contatti };
 }
 
 /**
- * Conteggio per luogo, dal più frequente. Tutti i luoghi compaiono, anche a zero;
- * a parità resta l'ordine del modulo.
+ * La "combo": quante volte ho parlato dall'ultimo contatto ottenuto (che azzera).
+ * I "non parlato" non contano. `contatti` = quanti contatti in tutto.
  * @param {Interazione[]} righe
+ */
+export function combo(righe) {
+  const parlate = righe.filter(haParlato).sort((a, b) => Date.parse(a.creata_il) - Date.parse(b.creata_il));
+  let serie = 0;
+  let contatti = 0;
+  for (const r of parlate) {
+    if (r.contatto === 'true') {
+      contatti++;
+      serie = 0;
+    } else {
+      serie++;
+    }
+  }
+  return { serie, contatti };
+}
+
+/**
+ * Le opzioni da mostrare in un grafico: le attive, più le archiviate che compaiono nei dati.
+ * @param {Opzione[]} opzioni
+ * @param {(value: string) => boolean} usata
+ */
+function daMostrare(opzioni, usata) {
+  return opzioni.filter((o) => !o.archiviata || usata(o.value));
+}
+
+/**
+ * Conteggio per luogo, dal più frequente. Tutti i luoghi attivi compaiono, anche a zero
+ * (gli archiviati solo se usati); a parità resta l'ordine delle scelte.
+ * @param {Interazione[]} righe
+ * @param {Catalogo} [catalogo]
  * @returns {{ luogo: string, label: string, totale: number, parlate: number, nonParlate: number }[]}
  */
-export function perLuogo(righe) {
-  const out = campo('luogo').options.map((o) => {
+export function perLuogo(righe, catalogo = catalogoBase()) {
+  const out = daMostrare(catalogo.luogo, (v) => righe.some((r) => r.luogo === v)).map((o) => {
     const qui = righe.filter((r) => r.luogo === o.value);
     const parlate = qui.filter(haParlato).length;
     return { luogo: String(o.value), label: o.label, totale: qui.length, parlate, nonParlate: qui.length - parlate };
@@ -46,50 +79,61 @@ export function perLuogo(righe) {
 }
 
 /**
- * Perché non ho parlato, e quante volte me ne pento. Nell'ordine del modulo.
+ * Perché non ho parlato, e quante volte me ne pento. Nell'ordine delle scelte.
  * @param {Interazione[]} righe
+ * @param {Catalogo} [catalogo]
  * @returns {{ motivo: string, label: string, totale: number, rimpianti: number }[]}
  */
-export function motiviNonParlato(righe) {
+export function motiviNonParlato(righe, catalogo = catalogoBase()) {
   const nessuna = righe.filter((r) => r.azione === 'nessuna');
-  return campo('motivo').options.map((o) => {
+  return daMostrare(catalogo.motivo, (v) => nessuna.some((r) => r.motivo === v)).map((o) => {
     const qui = nessuna.filter((r) => r.motivo === o.value);
     return {
       motivo: String(o.value),
       label: o.label,
       totale: qui.length,
-      rimpianti: qui.filter((r) => r.pentimento === true).length,
+      rimpianti: qui.filter((r) => r.pentimento === 'true').length,
     };
   });
 }
 
 /**
- * Scioltezza nel tempo: una voce per ogni interazione in cui ho parlato, in ordine
- * cronologico, con la media delle ultime `finestra` (compresa quella corrente).
+ * Il voto di scioltezza come numero da 1 a 5, o null (scelta aggiunta da te, es. "Non ricordo").
+ * @param {string | null} v
+ */
+export function votoScioltezza(v) {
+  return v !== null && /^[1-5]$/.test(v) ? Number(v) : null;
+}
+
+/**
+ * Scioltezza nel tempo: una voce per ogni interazione in cui ho parlato con un voto 1-5,
+ * in ordine cronologico, con la media delle ultime `finestra` (compresa quella corrente).
  * @param {Interazione[]} righe
  * @param {number} [finestra]
  * @returns {{ n: number, id: string, creata_il: string, scioltezza: number, media: number }[]}
  */
 export function andamentoScioltezza(righe, finestra = FINESTRA_MEDIA) {
   const parlate = righe
-    .filter((r) => haParlato(r) && typeof r.scioltezza === 'number')
-    .sort((a, b) => Date.parse(a.creata_il) - Date.parse(b.creata_il));
-  return parlate.map((r, i) => {
+    .filter(haParlato)
+    .map((r) => ({ r, voto: votoScioltezza(r.scioltezza) }))
+    .filter((x) => x.voto !== null)
+    .sort((a, b) => Date.parse(a.r.creata_il) - Date.parse(b.r.creata_il));
+  return parlate.map(({ r, voto }, i) => {
     const ultime = parlate.slice(Math.max(0, i - finestra + 1), i + 1);
-    const media = ultime.reduce((s, x) => s + /** @type {number} */ (x.scioltezza), 0) / ultime.length;
-    return { n: i + 1, id: r.id, creata_il: r.creata_il, scioltezza: /** @type {number} */ (r.scioltezza), media };
+    const media = ultime.reduce((s, x) => s + /** @type {number} */ (x.voto), 0) / ultime.length;
+    return { n: i + 1, id: r.id, creata_il: r.creata_il, scioltezza: /** @type {number} */ (voto), media };
   });
 }
 
 /**
- * Impressioni confermate: la percentuale esclude i "non so".
+ * Impressioni confermate: la percentuale esclude i "non so" (e le scelte aggiunte da te).
  * `percentuale` è null finché non c'è almeno una risposta Sì/No.
  * @param {Interazione[]} righe
  */
 export function impressioni(righe) {
   const parlate = righe.filter(haParlato);
-  const confermate = parlate.filter((r) => r.impressione_confermata === true).length;
-  const smentite = parlate.filter((r) => r.impressione_confermata === false).length;
+  const confermate = parlate.filter((r) => r.impressione_confermata === 'true').length;
+  const smentite = parlate.filter((r) => r.impressione_confermata === 'false').length;
   const nonSo = parlate.length - confermate - smentite;
   const risposte = confermate + smentite;
   return {

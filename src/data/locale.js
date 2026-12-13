@@ -1,12 +1,14 @@
 // Dati sul dispositivo, in IndexedDB:
 // - "coda":  le modifiche non ancora arrivate a Supabase (una per id);
-// - "righe": l'ultima copia scaricata dal server, per vedere storico e statistiche offline.
+// - "righe": l'ultima copia scaricata dal server, per vedere storico e statistiche offline;
+// - "scelte": l'ultima copia delle scelte personalizzate (una voce per campo).
 
 /** @typedef {import('../lib/model.js').Interazione} Interazione */
 /** @typedef {import('../lib/coda.js').Operazione} Operazione */
+/** @typedef {import('../lib/coda.js').RigaScelte} RigaScelte */
 
 const NOME = 'vibe-check';
-const VERSIONE = 1;
+const VERSIONE = 2;
 
 /** @type {Promise<IDBDatabase> | null} */
 let aperto = null;
@@ -15,10 +17,17 @@ function db() {
   aperto ??= new Promise((ok, ko) => {
     const req = indexedDB.open(NOME, VERSIONE);
     req.onupgradeneeded = () => {
-      req.result.createObjectStore('coda', { keyPath: 'id' });
-      req.result.createObjectStore('righe', { keyPath: 'id' });
+      const nomi = req.result.objectStoreNames;
+      if (!nomi.contains('coda')) req.result.createObjectStore('coda', { keyPath: 'id' });
+      if (!nomi.contains('righe')) req.result.createObjectStore('righe', { keyPath: 'id' });
+      if (!nomi.contains('scelte')) req.result.createObjectStore('scelte', { keyPath: 'campo' }); // dalla versione 2
     };
-    req.onsuccess = () => ok(req.result);
+    // Un'altra scheda con la versione nuova chiede di aggiornare il database: chiudo e riapro alla prossima
+    req.onblocked = () => console.warn('IndexedDB: aggiornamento in attesa che si chiudano le altre schede');
+    req.onsuccess = () => {
+      req.result.onversionchange = () => { req.result.close(); aperto = null; };
+      ok(req.result);
+    };
     req.onerror = () => { aperto = null; ko(req.error); };
   });
   return aperto;
@@ -27,7 +36,7 @@ function db() {
 /**
  * Esegue `fn` in una transazione e risolve quando la transazione è scritta su disco.
  * @template T
- * @param {'coda' | 'righe'} nome
+ * @param {'coda' | 'righe' | 'scelte'} nome
  * @param {IDBTransactionMode} modo
  * @param {(store: IDBObjectStore) => IDBRequest<T> | void} fn
  * @returns {Promise<T | undefined>}
@@ -73,8 +82,23 @@ export const copiaLocale = {
   },
 };
 
-/** Cancella coda e copia locale (all'uscita). */
+export const scelteLocali = {
+  /** @returns {Promise<{ campo: string, opzioni: unknown }[]>} */
+  tutte: async () => /** @type {{ campo: string, opzioni: unknown }[]} */ (await tx('scelte', 'readonly', (s) => s.getAll())) ?? [],
+  /** @param {{ campo: string, opzioni: unknown }} riga */
+  metti: async (riga) => { await tx('scelte', 'readwrite', (s) => s.put(riga)); },
+  /** @param {{ campo: string, opzioni: unknown }[]} righe */
+  sostituisci: async (righe) => {
+    await tx('scelte', 'readwrite', (s) => {
+      s.clear();
+      for (const r of righe) s.put(r);
+    });
+  },
+};
+
+/** Cancella coda, copia locale e scelte (all'uscita). */
 export async function svuotaTutto() {
   await tx('coda', 'readwrite', (s) => { s.clear(); });
   await tx('righe', 'readwrite', (s) => { s.clear(); });
+  await tx('scelte', 'readwrite', (s) => { s.clear(); });
 }

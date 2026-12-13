@@ -1,5 +1,6 @@
 import { currentSession, signOut } from '../../data/auth.js';
-import { list, importa, nonInviate, dimenticaDispositivo } from '../../data/store.js';
+import { list, importa, nonInviate, dimenticaDispositivo, catalogo } from '../../data/store.js';
+import { CAMPI, catalogoBase } from '../../lib/model.js';
 import { creaBackup, leggiBackup, confronta, nomeFile } from '../../lib/backup.js';
 import { fromTemplate, ref, conferma } from '../dom.js';
 
@@ -24,13 +25,41 @@ export function impostazioniView(root) {
   const dialogEsci = ref(view, 'dialogEsci', HTMLDialogElement);
   const dialogEsciTesto = ref(view, 'dialogEsciTesto', HTMLElement);
   const tema = ref(view, 'tema', HTMLElement);
+  const campi = ref(view, 'campi', HTMLElement);
+
+  // Un link per ogni campo a scelta, col numero di scelte attive
+  /** @type {import('../../lib/model.js').Catalogo} */
+  let cat = catalogoBase();
+  /** @type {Map<string, HTMLElement>} */
+  const conteggi = new Map();
+  campi.replaceChildren(...CAMPI.map((c) => {
+    const a = document.createElement('a');
+    a.className = 'menu__item';
+    a.href = `#/impostazioni/scelte/${c.key}`;
+    const nome = document.createElement('span');
+    nome.textContent = c.label;
+    const meta = document.createElement('span');
+    meta.className = 'menu__meta';
+    conteggi.set(c.key, meta);
+    a.append(nome, meta);
+    return a;
+  }));
+  function mostraConteggi() {
+    for (const c of CAMPI) {
+      const n = cat[c.key].filter((o) => !o.archiviata).length;
+      /** @type {HTMLElement} */ (conteggi.get(c.key)).textContent = String(n);
+    }
+  }
+  mostraConteggi();
 
   /** Le interazioni come le vedi nell'app (server o copia locale, più la coda). */
   let righe = /** @type {import('../../lib/model.js').Interazione[]} */ ([]);
   function carica() {
-    return list()
-      .then((r) => {
+    return Promise.all([list(), catalogo()])
+      .then(([r, c]) => {
         righe = r;
+        cat = c;
+        mostraConteggi();
         esportaMeta.textContent = interazioni(r.length);
         esporta.disabled = r.length === 0;
       })
@@ -56,7 +85,7 @@ export function impostazioniView(root) {
 
   // ---------- Esporta ----------
   esporta.addEventListener('click', async () => {
-    const contenuto = JSON.stringify(creaBackup(righe), null, 2);
+    const contenuto = JSON.stringify(creaBackup(righe, new Date(), cat), null, 2);
     const f = new File([contenuto], nomeFile(), { type: 'application/json' });
     // Sul telefono il foglio di condivisione ("Salva su File", AirDrop…); sul computer un normale download
     const telefono = matchMedia('(pointer: coarse)').matches;
@@ -83,12 +112,13 @@ export function impostazioniView(root) {
     if (!scelto) return;
     if (scelto.size > MAX_BYTE) return mostra('File troppo grande per essere un backup di questa app.', [], true);
 
-    const letto = leggiBackup(await scelto.text());
+    const letto = leggiBackup(await scelto.text(), cat);
     if (!letto.ok) return mostra('Backup non importato: niente è stato modificato.', letto.errori, true);
 
     const { nuove, sostituite, identiche } = confronta(letto.righe, righe);
     const daImportare = [...nuove, ...sostituite];
-    if (daImportare.length === 0) {
+    const campiScelte = Object.keys(letto.scelte).length;
+    if (daImportare.length === 0 && campiScelte === 0) {
       return mostra(`Niente da importare: ${letto.righe.length === 1 ? "l'interazione del file c'è già" : `le ${letto.righe.length} interazioni del file ci sono già`}, identiche.`);
     }
 
@@ -96,15 +126,18 @@ export function impostazioniView(root) {
       nuove.length && `${interazioni(nuove.length)} ${nuove.length === 1 ? 'nuova' : 'nuove'}.`,
       sostituite.length && `${sostituite.length === 1 ? '1 sostituisce quella' : `${sostituite.length} sostituiscono quelle`} con lo stesso id.`,
       identiche && `${identiche === 1 ? '1 è già presente, identica: saltata' : `${identiche} sono già presenti, identiche: saltate`}.`,
+      campiScelte && `Scelte nuove per ${campiScelte === 1 ? '1 campo' : `${campiScelte} campi`}.`,
     ].filter(Boolean).join(' ');
     if (!(await conferma(dialogImporta))) return;
 
     try {
-      await importa(daImportare);
+      await importa(daImportare, letto.scelte);
     } catch (e) {
       return mostra(`Import non riuscito: ${e instanceof Error ? e.message : e}`, [], true);
     }
-    mostra(`Importate ${interazioni(daImportare.length)}. Partono verso il server appena c'è rete.`);
+    mostra(daImportare.length
+      ? `Importate ${interazioni(daImportare.length)}. Partono verso il server appena c'è rete.`
+      : 'Scelte importate.');
     carica();
   });
 
