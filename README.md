@@ -1,101 +1,193 @@
-# Progetto: PWA "100 vibe check"
+# 100 vibe check
 
-Crea una PWA personale, per un solo utente, da aggiungere alla Home dell'iPhone.
-Serve a registrare le mie interazioni dal vivo (obiettivo: 100) e i dubbi che
-mi frenano, per rileggerli a freddo. UI in italiano.
+PWA personale, per un solo utente, da tenere sulla Home dell'iPhone. Registra le
+interazioni dal vivo (obiettivo: 100 tra vibe check e dichiarazioni), i "non parlato"
+con il motivo, e mostra statistiche da rileggere a freddo.
 
-## Stack
-- HTML, CSS e JavaScript vanilla (ES modules), senza framework né build step
-- Supabase (Postgres + Auth) tramite supabase-js
+- HTML, CSS e JavaScript vanilla (ES modules), senza build step
+- Supabase (Postgres + Auth) per i dati, con Row Level Security
 - Hosting statico su Vercel
-- URL e chiave publishable in `config.js`. Mai usare la service_role nel client
+- Funziona offline: le modifiche aspettano in una coda sul telefono
 
-## Database
-Crea `supabase/schema.sql` con:
-- tabella `interazioni`:
-  - id uuid PK (generato dal client)
-  - user_id uuid not null default auth.uid(), FK auth.users
-  - creata_il timestamptz not null default now()
-  - luogo: palestra | cassa | bar | centro | fiera | altro
-  - azione: nessuna | vibe_check | dichiarato
-  - motivo: preferenza | contesto | previsione
-  - vibe: aperta | neutra | chiusa
-  - scioltezza: smallint 1-5
-  - pentimento: boolean
-  - impressione_confermata: boolean (null = non so)
-  - nota: text, max 280 caratteri
-- check constraint coerenti: se azione = nessuna sono obbligatori motivo e
-  pentimento, e vibe, scioltezza, impressione_confermata sono null; altrimenti
-  sono obbligatori vibe e scioltezza, e motivo e pentimento sono null
-- Row Level Security attiva, con policy che permette solo le proprie righe
+Il brief di partenza è in [BRIEF.md](BRIEF.md), le richieste successive in [CR.md](CR.md).
 
-## Auth
-Login con email e password. Nessuna schermata di registrazione (creo l'utente
-dalla dashboard). Sessione persistente.
+---
 
-## Inserimento (come Money Manager, vedi screenshot allegato)
-UNA sola schermata, non un wizard a pagine.
+## 1. Supabase
 
-In alto: header con "indietro" e titolo.
-Sotto: tre tab affiancati, "Non parlato" | "Vibe check" | "Dichiarato"
-(corrispondono ad `azione`; default "Vibe check"; quello attivo ha bordo
-e testo in colore accento).
+### Prima installazione
 
-Poi un modulo a righe, etichetta a sinistra e valore a destra, con linea
-sottile sotto e linea in colore accento sul campo attivo:
-- Giorno (precompilato con adesso, modificabile; salva in creata_il)
-- Luogo nuovo
-- Luogo
-- Tempo pre-approccio
-- Con 1,2,3,4,5,6+ amici
-- Vibe (ko, ok, top)
-- se "Non parlato": Motivo, Mi pento?
-- altrimenti: Vibe, Scioltezza, Impressione confermata?
-- Nota (facoltativa)
+1. Crea un progetto su [supabase.com](https://supabase.com).
+2. **SQL Editor → New query**: incolla [supabase/schema.sql](supabase/schema.sql) e premi **Run**.
+3. **Authentication → Users → Add user → Create new user**: email e password, con
+   **Auto Confirm User** spuntato. L'app non ha una schermata di registrazione.
+4. **Authentication → Sign In / Providers**: disattiva **Allow new users to sign up**.
+   Da qui in poi nessuno può creare un account, nemmeno chiamando l'API direttamente.
+5. Facoltativo: nel SQL Editor esegui [supabase/verifica_schema.sql](supabase/verifica_schema.sql).
+   Prova inserimenti validi e non validi come se fossi loggato e poi annulla tutto.
+   Ogni riga deve dire `OK`.
+6. **Project Settings → API Keys**: copia l'URL del progetto e la chiave **publishable**
+   (`sb_publishable_…`) e mettili in [config.js](config.js).
+7. Metti lo stesso URL anche nella `connect-src` della Content-Security-Policy in
+   [vercel.json](vercel.json): senza, il browser blocca le chiamate a Supabase.
 
-In basso: pannello ancorato (bottom sheet) con barra scura che mostra il nome
-del campo attivo e una X, e sotto una griglia a 3 colonne di celle grandi con
-le opzioni di quel campo.
+La chiave publishable è fatta per stare nel client: i dati sono protetti dalle policy
+RLS, che permettono a ogni utente solo le proprie righe. **La chiave secret / service_role
+non va mai nel client.**
 
-Comportamento:
-- all'apertura è attivo "Luogo" con la griglia già visibile
-- toccando un'opzione si compila il campo e si passa da solo al successivo
-  campo obbligatorio vuoto
-- toccando una riga già compilata si riapre la sua griglia
-- finiti i campi obbligatori il pannello si chiude e compare "Salva"
-- cambiando tab si mantengono Giorno, Luogo e Nota e si azzerano i campi
-  non pertinenti
-- "Nota" apre la tastiera normale
+### Aggiornare lo schema
 
-## Schermate
-- Home: contatore X/100 con barra e pulsante "+". Contano solo vibe_check e
-  dichiarato
-- Storico: raggruppato per giorno, con modifica ed eliminazione (con conferma)
-- Statistiche: conteggio per luogo, motivi per cui non ho parlato e quanti
-  rimpianti per ciascuno, andamento della scioltezza, percentuale di
-  impressioni confermate (esclusi i "non so")
-- Impostazioni: esporta e importa JSON, logout
+[supabase/schema.sql](supabase/schema.sql) si può rieseguire: su un database nuovo crea
+tutto, su uno esistente lo porta alla versione attuale senza cancellare dati. Quando cambia,
+eseguilo **prima** di pubblicare la nuova versione dell'app. Prima, per sicurezza, fai un
+backup da Impostazioni → Esporta.
 
+Tabelle:
+- `interazioni`: una riga per interazione. I campi a scelta sono testo (`'true'`/`'false'`
+  per i Sì/No, `'0'`…`'6'` per gli amici, un uuid per le scelte aggiunte da te).
+- `scelte`: una riga per campo, solo per i campi che hai personalizzato (ordine, nomi,
+  scelte aggiunte o archiviate). Gli altri usano le scelte predefinite di
+  [src/lib/model.js](src/lib/model.js).
 
-## PWA e iPhone
-- manifest, icone, apple-touch-icon, modalità standalone
-- safe area, input con font di almeno 16px, tema chiaro e scuro automatico
-- service worker per l'app shell, con strategia di aggiornamento chiara
+---
 
-## Offline
-Ogni salvataggio, modifica o eliminazione passa da una coda in IndexedDB e si
-sincronizza con upsert/delete all'apertura, al ritorno in primo piano e al
-ritorno della rete (non contare su Background Sync, assente su iOS).
-Mostra quanti elementi sono in attesa.
+## 2. Sviluppo
 
-## Privacy
-Nessun campo per nomi, foto o contatti. Sotto la nota scrivi:
-"Niente dettagli che la rendano riconoscibile". Nessun analytics.
+```sh
+npm install
+npm run dev     # http://localhost:3000
+npm test        # coda offline, statistiche, scelte, backup, service worker
+```
 
-## Come lavorare
-1. Prima proponimi struttura dei file e piano, e aspetta il mio ok
-2. Poi procedi a fasi: schema → login → wizard → storico → statistiche →
-   offline → PWA. Dopo ogni fase dimmi come provarla
-3. Scrivi test per la coda offline e il calcolo delle statistiche
-4. Chiudi con un README: setup Supabase (incluso disattivare le nuove
-   registrazioni), deploy su Vercel, installazione su iPhone
+Controllo dei tipi (JSDoc), facoltativo:
+
+```sh
+npx -p typescript@5 tsc -p jsconfig.json
+```
+
+`npm run vendor` ricostruisce [vendor/supabase.js](vendor/supabase.js) da
+`@supabase/supabase-js`. Serve solo quando aggiorni quella dipendenza.
+
+### Struttura
+
+```
+index.html            tutte le schermate, come <template>
+config.js             URL e chiave publishable di Supabase
+sw.js                 service worker (lista file generata da npm run sw)
+css/app.css           stili, temi chiaro e scuro
+src/lib/              logica pura, testata: modello, scelte, statistiche, coda, backup
+src/data/             Supabase, IndexedDB, auth, store (coda + cache)
+src/ui/               router, gesti, tema, aggiornamenti
+src/ui/views/         una vista per schermata
+supabase/             schema e verifica
+scripts/aggiorna-sw.js
+tests/
+```
+
+---
+
+## 3. Deploy su Vercel
+
+La prima volta:
+
+```sh
+npm i -g vercel
+vercel login
+vercel link     # root ./ · framework "Other" · nessun build command, nessuna output directory
+```
+
+Ogni volta:
+
+```sh
+npm run deploy
+```
+
+Questo comando fa tre cose in fila:
+1. `npm run sw` aggiorna in [sw.js](sw.js) la lista dei file e la versione;
+2. `npm test` fa i controlli; se uno fallisce, il deploy non parte;
+3. `vercel deploy --prod` pubblica.
+
+[.vercelignore](.vercelignore) esclude sorgenti di sviluppo, test, SQL e i `.md`.
+**Tutti gli altri file nella cartella del progetto vengono pubblicati.** Non metterci
+backup o export: tienili fuori, per esempio in Download.
+
+Se modifichi un file e lanci `npm test` senza `npm run sw`, il test `sw.test.js` fallisce
+apposta: altrimenti gli iPhone non vedrebbero la nuova versione.
+
+---
+
+## 4. Installazione su iPhone
+
+1. Apri l'URL di Vercel in **Safari**.
+2. **Condividi → Aggiungi alla schermata Home**.
+3. Apri l'app dall'icona ed entra con email e password. La sessione resta attiva.
+
+L'app installata ha uno spazio dati separato da Safari. Se l'hai già usata in Safari,
+dall'icona devi rifare il login.
+
+### Aggiornamenti
+
+Dopo un deploy, l'app scarica la nuova versione da sola, quando la apri o quando torna in
+primo piano. Non la applica subito: in home compare **"Nuova versione disponibile ·
+Aggiorna"** e parte solo quando la tocchi. Così l'app non si ricarica mentre stai
+compilando un'interazione.
+
+---
+
+## 5. Come funziona
+
+### Offline
+Ogni salvataggio, modifica o eliminazione va prima in una coda in IndexedDB. La coda si
+svuota verso Supabase in tre momenti:
+- quando apri l'app;
+- quando torna in primo piano;
+- quando torna la rete.
+
+Non usa Background Sync, che su iOS non esiste. La home mostra quante modifiche sono in
+attesa, e nello storico quelle non ancora partite hanno l'icona di un orologio. **Esci** (in Impostazioni) cancella i dati dal dispositivo e avvisa se qualcosa non
+è ancora partito.
+
+### Backup
+Impostazioni → **Esporta in JSON** salva in un file tutte le interazioni, note comprese,
+e le scelte personalizzate. **Importa da JSON** legge anche i file della versione
+precedente. Le interazioni con lo stesso id vengono sostituite e nessuna viene cancellata,
+quindi reimportare lo stesso file non crea doppioni. Le scelte del file con lo stesso nome
+di una che hai già vengono unite a quella.
+
+### Scelte personalizzate
+Per aggiungere una scelta al volo, usa il "+" nel pannello dell'inserimento.
+
+Impostazioni → **Scelte dell'inserimento** permette, per ogni campo, di:
+- riordinare trascinando ≡;
+- rinominare toccando il nome;
+- archiviare o ripristinare.
+
+Una scelta archiviata sparisce dal pannello ma resta col suo nome nello storico e nelle
+statistiche. Alcuni limiti:
+- L'azione (Non parlato / Vibe check / Dichiarato) è fissa.
+- I Sì/No si possono rinominare ma non archiviare, perché combo e statistiche dipendono
+  da loro.
+- Le scelte aggiunte a Scioltezza restano fuori dal grafico, che usa solo i voti da 1 a 5.
+
+### Contatori
+- **X/100**: vibe check + dichiarati.
+- **Combo**: interazioni parlate dall'ultimo contatto ottenuto. Riparte da zero a ogni
+  "Contatto ottenuto? Sì".
+
+---
+
+## 6. Privacy e sicurezza
+
+- Nessun campo per nomi, foto o contatti. Del contatto si salva solo il canale
+  (Instagram / Telefono), mai il profilo o il numero. Sotto la nota l'app ricorda:
+  "Niente dettagli che la rendano riconoscibile".
+- Nessun analytics e nessuno script esterno. La CSP in [vercel.json](vercel.json) permette
+  solo l'app stessa e il tuo progetto Supabase.
+- RLS su entrambe le tabelle: ogni utente vede solo le proprie righe. Le nuove
+  registrazioni sono disattivate dalla dashboard.
+- Il file di backup contiene le note in chiaro: tienilo in un posto privato.
+
+### Da sapere
+Sul piano gratuito, Supabase mette in pausa i progetti che restano a lungo senza
+attività. Se succede, l'app continua a funzionare offline e la coda tiene le modifiche:
+riattiva il progetto dalla dashboard e partono alla prossima apertura.
