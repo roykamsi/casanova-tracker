@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Sorgente delle icone: a tutto campo, iOS e Android arrotondano da soli.
+       Il contenuto sta nel cerchio centrale dell'80%, così regge anche come icona "maskable". -->
+  <rect width="512" height="512" fill="#ef5a3c"/>
+  <text x="256" y="230" text-anchor="middle" dominant-baseline="central"
+        font-family="-apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif"
+        font-size="196" font-weight="800" letter-spacing="-10" fill="#fff">100</text>
+  <rect x="166" y="332" width="180" height="16" rx="8" fill="#fff" opacity=".55"/>
+  <rect x="166" y="332" width="108" height="16" rx="8" fill="#fff"/>
+</svg>

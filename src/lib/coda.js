@@ -1,0 +1,194 @@
+// Coda delle modifiche non ancora arrivate a Supabase.
+// Logica pura: il deposito (IndexedDB nell'app, una Map nei test) e il server sono iniettati.
+//
+// Regole:
+// - una sola operazione per id: l'ultima vince (modifica dopo modifica, eliminazione dopo modifica…);
+// - un'operazione esce dalla coda solo quando il server l'ha accettata;
+// - errore di rete → ci si ferma e si riprova al prossimo giro;
+// - errore definitivo (il server rifiuta la riga) → l'operazione resta in coda, segnalata, e si passa alle altre.
+
+/** @typedef {import('./model.js').Interazione} Interazione */
+
+/**
+ * @typedef {{ id: string, tipo: 'upsert', riga: Interazione, quando: number }
+ *   | { id: string, tipo: 'delete', quando: number }} Operazione
+ */
+
+/**
+ * Dove vive la coda. `togliSe` toglie l'operazione solo se è ancora quella inviata
+ * (stesso `quando`): se nel frattempo l'hai modificata di nuovo, la nuova versione resta.
+ * @typedef {{
+ *   tutte: () => Promise<Operazione[]>,
+ *   metti: (op: Operazione) => Promise<void>,
+ *   togliSe: (id: string, quando: number) => Promise<void>,
+ * }} Deposito
+ */
+
+/**
+ * Il server. Ogni metodo lancia un errore se l'operazione non va a buon fine.
+ * @typedef {{
+ *   upsert: (riga: Interazione) => Promise<void>,
+ *   elimina: (id: string) => Promise<void>,
+ * }} Remoto
+ */
+
+/**
+ * @typedef {{
+ *   pendenti: number,
+ *   ids: Set<string>,
+ *   errori: Map<string, string>,
+ *   inCorso: boolean,
+ * }} StatoCoda
+ */
+
+/**
+ * Errore che conviene riprovare più tardi (rete assente, server irraggiungibile, sessione da rinnovare)?
+ * I codici Postgres delle classi 22 (dato non valido), 23 (vincolo violato) e 42 (permessi, colonne)
+ * sono definitivi: riprovare non cambia niente.
+ * @param {unknown} err
+ */
+export function eTransitorio(err) {
+  const codice = err && typeof err === 'object' && 'code' in err ? String(err.code ?? '') : '';
+  return !/^(22|23|42)/.test(codice);
+}
+
+/**
+ * @param {{ deposito: Deposito, remoto: Remoto, adesso?: () => number }} dipendenze
+ */
+export function creaCoda({ deposito, remoto, adesso = Date.now }) {
+  /** @type {Map<string, string>} id → messaggio del server, solo in memoria */
+  const errori = new Map();
+  /** @type {Set<(stato: StatoCoda) => void>} */
+  const ascoltatori = new Set();
+  /** @type {Promise<{ inviate: number, offline: boolean }> | null} */
+  let giro = null;
+  let ancora = false;
+  let ultimo = 0;
+
+  // Sempre crescente, anche con due modifiche nello stesso millisecondo
+  const tick = () => (ultimo = Math.max(ultimo + 1, adesso()));
+
+  async function avvisa() {
+    if (ascoltatori.size === 0) return;
+    const ops = await deposito.tutte();
+    const stato = {
+      pendenti: ops.length,
+      ids: new Set(ops.map((o) => o.id)),
+      errori: new Map([...errori].filter(([id]) => ops.some((o) => o.id === id))),
+      inCorso: giro !== null,
+    };
+    for (const cb of ascoltatori) cb(stato);
+  }
+
+  /** @param {{ tipo: 'upsert', riga: Interazione } | { tipo: 'delete', id: string }} richiesta */
+  async function accoda(richiesta) {
+    /** @type {Operazione} */
+    const op = richiesta.tipo === 'upsert'
+      ? { id: richiesta.riga.id, tipo: 'upsert', riga: richiesta.riga, quando: tick() }
+      : { id: richiesta.id, tipo: 'delete', quando: tick() };
+    await deposito.metti(op); // stesso id → sostituisce l'operazione precedente
+    errori.delete(op.id);
+    await avvisa();
+  }
+
+  async function unGiro() {
+    let inviate = 0;
+    const ops = (await deposito.tutte()).sort((a, b) => a.quando - b.quando);
+    for (const op of ops) {
+      try {
+        if (op.tipo === 'upsert') await remoto.upsert(op.riga);
+        else await remoto.elimina(op.id);
+      } catch (err) {
+        if (eTransitorio(err)) return { inviate, offline: true };
+        errori.set(op.id, err instanceof Error ? err.message : String(err));
+        continue;
+      }
+      errori.delete(op.id);
+      await deposito.togliSe(op.id, op.quando);
+      inviate++;
+    }
+    return { inviate, offline: false };
+  }
+
+  /**
+   * Invia tutto quello che è in coda. Se un giro è già in corso non ne parte un secondo
+   * in parallelo: quello in corso, finito, ne fa un altro per le modifiche arrivate nel frattempo.
+   */
+  function sincronizza() {
+    if (giro) {
+      ancora = true;
+      return giro;
+    }
+    giro = (async () => {
+      let totale = 0;
+      let offline = false;
+      try {
+        do {
+          ancora = false;
+          const esito = await unGiro();
+          totale += esito.inviate;
+          offline = esito.offline;
+        } while (ancora && !offline);
+      } finally {
+        giro = null;
+        await avvisa();
+      }
+      return { inviate: totale, offline };
+    })();
+    avvisa().catch(() => {});
+    return giro;
+  }
+
+  return {
+    accoda,
+    sincronizza,
+    /** Riavvisa gli ascoltatori (per esempio dopo aver svuotato il deposito). */
+    avvisa,
+    /** Le operazioni in attesa, dalla più vecchia. */
+    pendenti: async () => (await deposito.tutte()).sort((a, b) => a.quando - b.quando),
+    /**
+     * Chiama `cb` subito e a ogni cambiamento. Restituisce la funzione per smettere.
+     * @param {(stato: StatoCoda) => void} cb
+     */
+    ascolta(cb) {
+      ascoltatori.add(cb);
+      avvisa().catch(() => {});
+      return () => { ascoltatori.delete(cb); };
+    },
+  };
+}
+
+/**
+ * Le righe come le vedresti se la coda fosse già arrivata al server.
+ * @param {Interazione[]} righe dal server o dalla copia locale
+ * @param {Operazione[]} ops
+ * @returns {Interazione[]} dalla più recente
+ */
+export function applicaCoda(righe, ops) {
+  const perId = new Map(righe.map((r) => [r.id, r]));
+  for (const op of [...ops].sort((a, b) => a.quando - b.quando)) {
+    if (op.tipo === 'upsert') perId.set(op.id, op.riga);
+    else perId.delete(op.id);
+  }
+  // Date.parse e non confronto di stringhe: il server scrive "+00:00", toISOString scrive "Z"
+  return [...perId.values()].sort((a, b) => Date.parse(b.creata_il) - Date.parse(a.creata_il));
+}
+
+/**
+ * Cosa dire all'utente sullo stato della coda, o null se non c'è niente da dire.
+ * @param {StatoCoda & { offline: boolean }} s
+ * @returns {{ testo: string, errore: boolean } | null}
+ */
+export function descriviStato(s) {
+  const n = s.pendenti;
+  const modifiche = n === 1 ? '1 modifica' : `${n} modifiche`;
+  if (s.errori.size > 0) {
+    const [primo] = s.errori.values();
+    const quante = s.errori.size === 1 ? '1 modifica rifiutata' : `${s.errori.size} modifiche rifiutate`;
+    return { testo: `${quante} dal server: ${primo}`, errore: true };
+  }
+  if (n === 0) return s.offline ? { testo: 'Offline · dati dell\'ultima sincronizzazione', errore: false } : null;
+  if (s.inCorso) return { testo: `Invio di ${modifiche}…`, errore: false };
+  if (s.offline) return { testo: `Offline · ${modifiche} da inviare`, errore: false };
+  return { testo: `${modifiche} da inviare · tocca per riprovare`, errore: false };
+}

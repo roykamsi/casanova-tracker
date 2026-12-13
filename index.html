@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#474747">
+  <title>100 vibe check</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icona.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+  <!-- iPhone: icona, schermo intero, barra di stato sopra la topbar (che ha già il padding safe-area) -->
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Vibe check">
+  <!-- Prima del CSS e non come modulo: il tema scuro va messo prima di disegnare, niente lampo bianco -->
+  <script src="src/ui/tema.js"></script>
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="src/ui/main.js"></script>
+</head>
+<body>
+  <main id="app"></main>
+
+  <!-- ============ Schermate ============
+       Ogni vista in src/ui/views/ clona il suo template e trova gli elementi tramite data-ref. -->
+
+  <template id="tpl-login">
+    <section class="login">
+      <h1 class="login__title">100 vibe check</h1>
+      <form class="login__form" data-ref="form">
+        <label class="field">
+          <span class="field__label">Email</span>
+          <input class="field__input" data-ref="email" type="email" name="email"
+                 autocomplete="username" autocapitalize="off" spellcheck="false" required>
+        </label>
+        <label class="field">
+          <span class="field__label">Password</span>
+          <input class="field__input" data-ref="password" type="password" name="password"
+                 autocomplete="current-password" required>
+        </label>
+        <p class="error-text" data-ref="error" role="alert" hidden></p>
+        <button class="btn btn--primary" data-ref="submit" type="submit">Entra</button>
+      </form>
+    </section>
+  </template>
+
+  <template id="tpl-home">
+    <header class="topbar">
+      <h1 class="topbar__title">100 vibe check</h1>
+    </header>
+    <section class="page home">
+      <div class="counter">
+        <p class="counter__value"><span data-ref="count">–</span><span class="counter__goal">/100</span></p>
+        <div class="progress" data-ref="progress" role="progressbar" aria-label="Obiettivo"
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="progress__bar" data-ref="bar"></div>
+        </div>
+        <p class="muted">Contano vibe check e dichiarati</p>
+      </div>
+      <button class="sync sync--nuova" data-ref="aggiorna" type="button" hidden>
+        <svg class="sync__icona" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+          <path d="M10 3v10M5.5 8.5 10 13l4.5-4.5M4 17h12" fill="none" stroke="currentColor"
+                stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Nuova versione disponibile · <strong>Aggiorna</strong></span>
+      </button>
+      <button class="sync" data-ref="sync" type="button" aria-live="polite" hidden>
+        <svg class="sync__icona" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+          <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3v3.5H13" fill="none" stroke="currentColor"
+                stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span data-ref="syncTesto"></span>
+      </button>
+      <p class="error-text" data-ref="error" role="alert" hidden></p>
+      <nav class="menu">
+        <a class="menu__item" href="#/storico">
+          <span>Storico</span>
+          <span class="menu__meta" data-ref="totale"></span>
+        </a>
+        <a class="menu__item" href="#/statistiche">
+          <span>Statistiche</span>
+        </a>
+        <a class="menu__item" href="#/impostazioni">
+          <span>Impostazioni</span>
+        </a>
+      </nav>
+      <!-- Tutto lo spazio vuoto sotto il menu apre l'inserimento -->
+      <a class="home__tocca" href="#/nuova" aria-label="Nuova interazione" tabindex="-1"></a>
+    </section>
+    <a class="fab" href="#/nuova" aria-label="Nuova interazione">+</a>
+  </template>
+
+  <!-- Inserimento: una sola schermata, ispirata a Money Manager -->
+  <template id="tpl-inserimento">
+    <div class="screen" data-ref="screen">
+      <header class="topbar">
+        <a class="topbar__back" data-ref="back" href="#/">
+          <svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true">
+            <path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.5"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span data-ref="backLabel">Home</span>
+        </a>
+        <h1 class="topbar__title" data-ref="title"></h1>
+      </header>
+
+      <p class="avviso" data-ref="avviso" role="status" hidden>Ancora una volta per uscire senza salvare</p>
+      <div class="tabs" data-ref="tabs" role="tablist"></div>
+
+      <form class="form" data-ref="form" novalidate>
+        <label class="row row--date">
+          <span class="row__label">Giorno</span>
+          <span class="row__value" data-ref="giornoTesto"></span>
+          <input class="row__overlay" data-ref="giorno" type="datetime-local" aria-label="Giorno e ora">
+        </label>
+
+        <div data-ref="righe"></div>
+
+        <label class="row row--text">
+          <span class="row__label">Nota</span>
+          <textarea class="row__value row__input row__textarea" data-ref="nota" name="nota" rows="3"
+                    placeholder="Facoltativa" autocomplete="off"></textarea>
+        </label>
+        <p class="form__hint">
+          <span>Niente dettagli che la rendano riconoscibile</span>
+          <span data-ref="notaContatore"></span>
+        </p>
+
+        <p class="error-text" data-ref="error" role="alert" hidden></p>
+        <div class="form__actions">
+          <button class="btn btn--ghost btn--icon" data-ref="elimina" type="button"
+                  aria-label="Elimina interazione" title="Elimina interazione" hidden>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none"
+                 stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/>
+            </svg>
+          </button>
+          <button class="btn btn--primary form__save" data-ref="salva" type="submit" disabled>Salva</button>
+          <!-- Con modifiche in corso serve un doppio tocco: un tocco per sbaglio non le butta via -->
+          <button class="btn btn--secondary form__indietro" data-ref="indietro" type="button" aria-label="Indietro">
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor"
+                 stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 12H4M10 6l-6 6 6 6"/>
+            </svg>
+            <span class="form__indietro-testo">Ancora</span>
+          </button>
+        </div>
+      </form>
+
+      <dialog class="dialog" data-ref="dialogElimina">
+        <form method="dialog">
+          <p class="dialog__title">Eliminare questa interazione?</p>
+          <p class="dialog__text">Non si può annullare.</p>
+          <div class="dialog__actions">
+            <button class="btn btn--secondary" value="annulla">Annulla</button>
+            <button class="btn btn--danger" value="ok">Elimina</button>
+          </div>
+        </form>
+      </dialog>
+
+      <div class="sheet" data-ref="sheet" hidden>
+        <div class="sheet__bar">
+          <span class="sheet__title" data-ref="sheetTitle"></span>
+          <button class="sheet__close" data-ref="sheetClose" type="button" aria-label="Chiudi">
+            <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+              <path d="M3 3l14 14M17 3 3 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+        <div class="sheet__grid" data-ref="grid"></div>
+      </div>
+    </div>
+  </template>
+
+  <template id="tpl-storico">
+    <header class="topbar">
+      <a class="topbar__back" href="#/">
+          <svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true">
+            <path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.5"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        Home
+      </a>
+      <h1 class="topbar__title">Storico</h1>
+    </header>
+    <section class="storico">
+      <p class="storico__stato muted" data-ref="stato">Caricamento…</p>
+      <div data-ref="lista"></div>
+    </section>
+    <a class="fab" href="#/nuova" aria-label="Nuova interazione">+</a>
+  </template>
+
+  <template id="tpl-storico-giorno">
+    <section class="giorno">
+      <h2 class="giorno__titolo">
+        <span data-ref="titolo"></span>
+        <span class="giorno__conteggio" data-ref="conteggio"></span>
+      </h2>
+      <ul class="giorno__voci" data-ref="voci"></ul>
+    </section>
+  </template>
+
+  <template id="tpl-storico-voce">
+    <li>
+      <a class="voce" data-ref="link">
+        <span class="voce__ora" data-ref="ora"></span>
+        <span class="voce__corpo">
+          <span class="voce__testa">
+            <span class="badge" data-ref="azione"></span>
+            <span class="voce__contesto" data-ref="contesto"></span>
+          </span>
+          <span class="voce__esito" data-ref="esito"></span>
+          <span class="voce__attesa" data-ref="attesa" hidden>
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+              <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+            Da inviare
+          </span>
+          <span class="voce__nota" data-ref="nota"></span>
+        </span>
+      </a>
+    </li>
+  </template>
+
+  <template id="tpl-statistiche">
+    <header class="topbar">
+      <a class="topbar__back" href="#/">
+        <svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true">
+          <path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.5"
+                stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Home
+      </a>
+      <h1 class="topbar__title">Statistiche</h1>
+    </header>
+    <section class="stats" data-ref="contenuto">
+      <p class="stats__stato muted" data-ref="stato">Caricamento…</p>
+
+      <div class="kpi" data-ref="kpi" hidden>
+        <div class="kpi__tile">
+          <span class="kpi__label">Interazioni</span>
+          <span class="kpi__value" data-ref="kpiTotale"></span>
+        </div>
+        <div class="kpi__tile">
+          <span class="kpi__label">Ho parlato</span>
+          <span class="kpi__value" data-ref="kpiParlate"></span>
+        </div>
+        <div class="kpi__tile">
+          <span class="kpi__label">Rimpianti</span>
+          <span class="kpi__value" data-ref="kpiRimpianti"></span>
+        </div>
+      </div>
+
+      <article class="card" data-ref="cardLuoghi" hidden>
+        <h2 class="card__title">Per luogo</h2>
+        <p class="card__sub">Tutte le interazioni, dal luogo più frequente</p>
+        <ul class="barre" data-ref="luoghi"></ul>
+        <div data-ref="tabellaLuoghi"></div>
+      </article>
+
+      <article class="card" data-ref="cardMotivi" hidden>
+        <h2 class="card__title">Perché non ho parlato</h2>
+        <p class="card__sub">E quanti rimpianti per ciascun motivo</p>
+        <ul class="legenda">
+          <li><span class="legenda__key legenda__key--accent"></span>Mi pento</li>
+          <li><span class="legenda__key legenda__key--muted"></span>Non mi pento</li>
+        </ul>
+        <ul class="barre" data-ref="motivi"></ul>
+        <p class="card__vuoto muted" data-ref="motiviVuoto" hidden>Nessun "non parlato" registrato.</p>
+        <div data-ref="tabellaMotivi"></div>
+      </article>
+
+      <article class="card" data-ref="cardScioltezza" hidden>
+        <h2 class="card__title">Scioltezza nel tempo</h2>
+        <p class="card__sub">Da 1 a 5, per ogni interazione in cui ho parlato</p>
+        <ul class="legenda" data-ref="legendaScioltezza">
+          <li><span class="legenda__key legenda__key--dot"></span>Singola interazione</li>
+          <li><span class="legenda__key legenda__key--line"></span>Media delle ultime 5</li>
+        </ul>
+        <div class="linea" data-ref="grafico">
+          <div class="tooltip" data-ref="tooltip" hidden></div>
+        </div>
+        <p class="card__vuoto muted" data-ref="scioltezzaVuoto" hidden>
+          Servono almeno 2 interazioni in cui hai parlato.
+        </p>
+        <div data-ref="tabellaScioltezza"></div>
+      </article>
+
+      <article class="card" data-ref="cardImpressioni" hidden>
+        <h2 class="card__title">Impressioni confermate</h2>
+        <p class="card__sub">Esclusi i "non so"</p>
+        <p class="hero" data-ref="impressioniValore"></p>
+        <div class="meter" data-ref="impressioniMeter" role="meter" aria-label="Impressioni confermate"
+             aria-valuemin="0" aria-valuemax="100">
+          <div class="meter__fill" data-ref="impressioniFill"></div>
+        </div>
+        <p class="card__nota muted" data-ref="impressioniDettaglio"></p>
+      </article>
+    </section>
+  </template>
+
+  <template id="tpl-impostazioni">
+    <header class="topbar">
+      <a class="topbar__back" href="#/">
+        <svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true">
+          <path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.5"
+                stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Home
+      </a>
+      <h1 class="topbar__title">Impostazioni</h1>
+    </header>
+    <section class="page impostazioni">
+      <h2 class="sezione">Aspetto</h2>
+      <div class="tabs tabs--impostazioni" data-ref="tema" role="radiogroup" aria-label="Tema">
+        <button class="tab" type="button" role="radio" data-tema="auto">Automatico</button>
+        <button class="tab" type="button" role="radio" data-tema="chiaro">Chiaro</button>
+        <button class="tab" type="button" role="radio" data-tema="scuro">Scuro</button>
+      </div>
+
+      <h2 class="sezione">Backup</h2>
+      <div class="menu">
+        <button class="menu__item" data-ref="esporta" type="button" disabled>
+          <span>Esporta in JSON</span>
+          <span class="menu__meta" data-ref="esportaMeta">…</span>
+        </button>
+        <label class="menu__item">
+          <span>Importa da JSON</span>
+          <input class="nascosto" data-ref="file" type="file" accept="application/json,.json">
+        </label>
+      </div>
+      <p class="sezione__nota muted">
+        Il file contiene tutte le interazioni, note comprese: tienilo in un posto privato.
+        Importando, quelle con lo stesso id vengono sostituite; nessuna viene cancellata.
+      </p>
+      <div class="esito" data-ref="esito" role="status" hidden>
+        <p class="esito__titolo" data-ref="esitoTitolo"></p>
+        <ul class="esito__errori" data-ref="esitoErrori"></ul>
+      </div>
+
+      <h2 class="sezione">Account</h2>
+      <div class="menu">
+        <div class="menu__item menu__item--fisso">
+          <span>Email</span>
+          <span class="menu__meta" data-ref="email"></span>
+        </div>
+        <button class="menu__item menu__item--fisso menu__item--pericolo" data-ref="esci" type="button">Esci</button>
+      </div>
+    </section>
+
+    <dialog class="dialog" data-ref="dialogImporta">
+      <form method="dialog">
+        <p class="dialog__title">Importare il backup?</p>
+        <p class="dialog__text" data-ref="dialogImportaTesto"></p>
+        <div class="dialog__actions">
+          <button class="btn btn--secondary" value="annulla">Annulla</button>
+          <button class="btn btn--primary" value="ok">Importa</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="dialog" data-ref="dialogEsci">
+      <form method="dialog">
+        <p class="dialog__title">Uscire senza inviare?</p>
+        <p class="dialog__text" data-ref="dialogEsciTesto"></p>
+        <div class="dialog__actions">
+          <button class="btn btn--secondary" value="annulla">Annulla</button>
+          <button class="btn btn--danger" value="ok">Esci</button>
+        </div>
+      </form>
+    </dialog>
+  </template>
+
+  <template id="tpl-barra">
+    <li class="barre__riga">
+      <div class="barre__testa">
+        <span data-ref="nome"></span>
+        <span class="barre__valore" data-ref="valore"></span>
+      </div>
+      <div class="barre__traccia">
+        <div class="barre__barra" data-ref="barra"></div>
+      </div>
+    </li>
+  </template>
+
+  <!-- Pezzi ripetuti, clonati da inserimento.js -->
+  <template id="tpl-tab">
+    <button class="tab" type="button" role="tab"></button>
+  </template>
+
+  <template id="tpl-riga">
+    <button class="row" data-ref="riga" type="button">
+      <span class="row__label" data-ref="label"></span>
+      <span class="row__value" data-ref="value"></span>
+    </button>
+  </template>
+
+  <template id="tpl-cella">
+    <button class="cell" type="button"></button>
+  </template>
+</body>
+</html>

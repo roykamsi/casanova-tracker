@@ -1,0 +1,52 @@
+import { list, onStato, sincronizza } from '../../data/store.js';
+import { contaParlate, OBIETTIVO } from '../../lib/stats.js';
+import { descriviStato } from '../../lib/coda.js';
+import { fromTemplate, ref } from '../dom.js';
+import { onAggiornamento, aggiorna } from '../aggiornamenti.js';
+
+/** @type {import('../router.js').View} */
+export function homeView(root) {
+  const view = fromTemplate('tpl-home');
+  const count = ref(view, 'count', HTMLElement);
+  const progress = ref(view, 'progress', HTMLElement);
+  const bar = ref(view, 'bar', HTMLElement);
+  const nuovaVersione = ref(view, 'aggiorna', HTMLButtonElement);
+  const sync = ref(view, 'sync', HTMLButtonElement);
+  const syncTesto = ref(view, 'syncTesto', HTMLElement);
+  const error = ref(view, 'error', HTMLElement);
+  const totale = ref(view, 'totale', HTMLElement);
+
+  list()
+    .then((righe) => {
+      const n = contaParlate(righe);
+      count.textContent = String(n);
+      bar.style.width = `${Math.min(n / OBIETTIVO, 1) * 100}%`;
+      progress.setAttribute('aria-valuenow', String(n));
+      totale.textContent = righe.length === 1 ? '1 voce' : `${righe.length} voci`;
+    })
+    .catch((e) => {
+      error.textContent = e instanceof Error ? e.message : String(e);
+      error.hidden = false;
+    });
+
+  const smetti = onStato((stato) => {
+    const d = descriviStato(stato);
+    sync.hidden = !d;
+    syncTesto.textContent = d?.testo ?? '';
+    sync.classList.toggle('is-error', Boolean(d?.errore));
+    sync.classList.toggle('is-running', stato.inCorso);
+  });
+  sync.addEventListener('click', () => sincronizza());
+
+  const smettiAggiornamenti = onAggiornamento((disponibile) => { nuovaVersione.hidden = !disponibile; });
+  nuovaVersione.addEventListener('click', () => {
+    nuovaVersione.disabled = true;
+    aggiorna();
+  });
+
+  root.append(view);
+  return () => {
+    smetti();
+    smettiAggiornamenti();
+  };
+}

@@ -1,0 +1,12 @@
+# Online va solo l'app: niente sorgenti di sviluppo, test, SQL o note.
+# Senza package.json Vercel pubblica i file così come sono (nessun build).
+node_modules
+tests
+scripts
+supabase
+package.json
+package-lock.json
+jsconfig.json
+vendor/*.d.ts
+*.md
+.DS_Store

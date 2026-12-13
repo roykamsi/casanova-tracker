@@ -1,0 +1,17 @@
+{
+  "name": "vibe-check-100",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx --yes serve -l 3000 .",
+    "test": "node --test \"tests/*.test.js\"",
+    "vendor": "esbuild @supabase/supabase-js --bundle --format=esm --minify --target=es2020 --outfile=vendor/supabase.js",
+    "sw": "node scripts/aggiorna-sw.js",
+    "deploy": "npm run sw && npm test && vercel deploy --prod"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "2.120.0",
+    "@types/node": "^24.19.5",
+    "esbuild": "^0.25"
+  }
+}
