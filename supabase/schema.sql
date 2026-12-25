@@ -109,6 +109,50 @@ create table if not exists public.scelte (
   primary key (user_id, campo)
 );
 
+-- ============ Seguito delle interazioni ============
+-- Come prosegue un'interazione già registrata. Niente nomi né contatti, come per la nota.
+-- La chiave esterna comprende user_id: una riga può collegarsi solo a un'interazione dello
+-- stesso utente. Eliminando l'interazione si elimina anche il suo seguito.
+create unique index if not exists interazioni_id_user_idx
+  on public.interazioni (id, user_id);
+
+-- Una riga per ogni conversazione avuta dopo l'interazione.
+create table if not exists public.conversazioni (
+  id              uuid primary key default gen_random_uuid(), -- di norma lo genera il client
+  user_id         uuid not null default auth.uid()
+                  references auth.users (id) on delete cascade,
+  interazione_id  uuid not null,
+  avvenuta_il     timestamptz not null default now(),
+  esito           text not null check (char_length(esito) <= 64),
+  nota            text check (char_length(nota) <= 280),
+  constraint conversazioni_interazione_fkey foreign key (interazione_id, user_id)
+    references public.interazioni (id, user_id) on delete cascade
+);
+
+-- Una riga per ogni invito fatto (es. uscire).
+create table if not exists public.richieste (
+  id              uuid primary key default gen_random_uuid(), -- di norma lo genera il client
+  user_id         uuid not null default auth.uid()
+                  references auth.users (id) on delete cascade,
+  interazione_id  uuid not null,
+  fatta_il        timestamptz not null default now(),
+  tipo            text not null check (char_length(tipo) <= 64), -- che invito era
+  risposta        text not null default 'in_attesa'
+                  check (risposta in ('in_attesa', 'si', 'no', 'forse')),
+  nota            text check (char_length(nota) <= 280),
+  constraint richieste_interazione_fkey foreign key (interazione_id, user_id)
+    references public.interazioni (id, user_id) on delete cascade
+);
+
+create index if not exists conversazioni_interazione_idx
+  on public.conversazioni (interazione_id, user_id);
+create index if not exists conversazioni_user_avvenuta_idx
+  on public.conversazioni (user_id, avvenuta_il desc);
+create index if not exists richieste_interazione_idx
+  on public.richieste (interazione_id, user_id);
+create index if not exists richieste_user_fatta_idx
+  on public.richieste (user_id, fatta_il desc);
+
 -- ============ Accesso: solo utenti loggati, e solo alle proprie righe ============
 revoke all on public.interazioni from anon;
 grant select, insert, update, delete on public.interazioni to authenticated;
@@ -125,6 +169,26 @@ grant select, insert, update, delete on public.scelte to authenticated;
 alter table public.scelte enable row level security;
 drop policy if exists "solo le proprie righe" on public.scelte;
 create policy "solo le proprie righe" on public.scelte
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+revoke all on public.conversazioni from anon;
+grant select, insert, update, delete on public.conversazioni to authenticated;
+alter table public.conversazioni enable row level security;
+drop policy if exists "solo le proprie righe" on public.conversazioni;
+create policy "solo le proprie righe" on public.conversazioni
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+revoke all on public.richieste from anon;
+grant select, insert, update, delete on public.richieste to authenticated;
+alter table public.richieste enable row level security;
+drop policy if exists "solo le proprie righe" on public.richieste;
+create policy "solo le proprie righe" on public.richieste
   for all
   to authenticated
   using ((select auth.uid()) = user_id)
