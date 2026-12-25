@@ -48,11 +48,6 @@ Tabelle:
 - `scelte`: una riga per campo, solo per i campi che hai personalizzato (ordine, nomi,
   scelte aggiunte o archiviate). Gli altri usano le scelte predefinite di
   [src/lib/model.js](src/lib/model.js).
-- `conversazioni`: come prosegue un'interazione (data, esito, nota).
-- `richieste`: gli inviti fatti (data, tipo, risposta `in_attesa`/`si`/`no`/`forse`, nota).
-
-`conversazioni` e `richieste` sono collegate a un'interazione e si eliminano con lei.
-Per ora esistono solo nel database: l'app non le legge, non le scrive e non le esporta.
 
 ---
 
