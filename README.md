@@ -48,6 +48,9 @@ Tabelle:
 - `scelte`: una riga per campo, solo per i campi che hai personalizzato (ordine, nomi,
   scelte aggiunte o archiviate). Gli altri usano le scelte predefinite di
   [src/lib/model.js](src/lib/model.js).
+- `conversazioni`: stato (in attesa / attiva / Miss), note, appuntamenti e diario di ogni
+  ragazza di cui hai il contatto. L'id è quello dell'interazione.
+- `richieste`: le CR che ti segni in Impostazioni.
 
 ---
 
@@ -149,8 +152,8 @@ attesa, e nello storico quelle non ancora partite hanno l'icona di un orologio. 
 
 ### Backup
 Impostazioni → **Esporta in JSON** salva in un file tutte le interazioni, note comprese,
-e le scelte personalizzate. **Importa da JSON** legge anche i file della versione
-precedente. Le interazioni con lo stesso id vengono sostituite e nessuna viene cancellata,
+e le scelte personalizzate. Dalla versione 3 del formato ci sono anche conversazioni e CR.
+**Importa da JSON** legge anche i file delle versioni precedenti. Le interazioni con lo stesso id vengono sostituite e nessuna viene cancellata,
 quindi reimportare lo stesso file non crea doppioni. Le scelte del file con lo stesso nome
 di una che hai già vengono unite a quella.
 
@@ -169,7 +172,16 @@ statistiche. Alcuni limiti:
   da loro.
 - Le scelte aggiunte a Scioltezza restano fuori dal grafico, che usa solo i voti da 1 a 5.
 
+### Conversazioni
+Ogni interazione con "Contatto ottenuto? Sì" compare in **Conversazioni**, in attesa.
+Puoi tenerne attive al massimo 2 alla volta: quando una conversazione muore, segnala come
+**Miss** e lo slot si libera. Una Miss si può riprendere, se c'è uno slot.
+Per ognuna ci sono note libere, appuntamenti e diario, con data e "cosa posso imparare, e perché".
+Eliminando l'interazione si elimina anche la sua conversazione.
+
 ### Contatori
+- **Appuntamenti**: tutti quelli segnati, anche se la data deve ancora arrivare.
+- **Miss**: conversazioni segnate come morte.
 - **X/100**: vibe check + dichiarati.
 - **Combo**: interazioni parlate dall'ultimo contatto ottenuto. Riparte da zero a ogni
   "Contatto ottenuto? Sì".
@@ -179,11 +191,11 @@ statistiche. Alcuni limiti:
 ## 6. Privacy e sicurezza
 
 - Nessun campo per nomi, foto o contatti. Del contatto si salva solo il canale
-  (Instagram / Telefono), mai il profilo o il numero. Sotto la nota l'app ricorda:
+  (Instagram / Telefono), mai il profilo o il numero. Sotto le note l'app ricorda:
   "Niente dettagli che la rendano riconoscibile".
 - Nessun analytics e nessuno script esterno. La CSP in [vercel.json](vercel.json) permette
   solo l'app stessa e il tuo progetto Supabase.
-- RLS su entrambe le tabelle: ogni utente vede solo le proprie righe. Le nuove
+- RLS su tutte le tabelle: ogni utente vede solo le proprie righe. Le nuove
   registrazioni sono disattivate dalla dashboard.
 - Il file di backup contiene le note in chiaro: tienilo in un posto privato.
 

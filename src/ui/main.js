@@ -10,6 +10,9 @@ import { storicoView } from './views/storico.js';
 import { statisticheView } from './views/statistiche.js';
 import { impostazioniView } from './views/impostazioni.js';
 import { scelteView } from './views/scelte.js';
+import { conversazioniView } from './views/conversazioni.js';
+import { conversazioneView } from './views/conversazione.js';
+import { richiesteView } from './views/richieste.js';
 
 const app = /** @type {HTMLElement} */ (document.getElementById('app'));
 
@@ -30,9 +33,12 @@ startRouter(
     '/nuova': inserimentoView,
     '/modifica/:id': inserimentoView,
     '/storico': storicoView,
+    '/conversazioni': conversazioniView,
+    '/conversazione/:id': conversazioneView,
     '/statistiche': statisticheView,
     '/impostazioni': impostazioniView,
     '/impostazioni/scelte/:campo': scelteView,
+    '/impostazioni/cr': richiesteView,
   },
   () => (loggedIn ? null : loginView),
 );

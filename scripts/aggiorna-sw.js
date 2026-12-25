@@ -44,7 +44,9 @@ export function blocco(radice = RADICE) {
   const file = fileDaSalvare(radice);
   return [
     INIZIO,
-    `const VERSIONE = '${versione(file, radice)}';`,
+    // Anche vercel.json entra nella versione: le intestazioni (es. Content-Security-Policy)
+    // vengono salvate in cache con la pagina, quindi se cambiano serve una nuova cache.
+    `const VERSIONE = '${versione([...file, 'vercel.json'], radice)}';`,
     'const FILE = [',
     // La pagina si salva come "./": alcuni server rispondono a /index.html con un redirect,
     // e un redirect salvato in cache non è una risposta valida per aprire l'app.

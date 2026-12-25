@@ -12,7 +12,7 @@ const M = { top: 12, right: 36, bottom: 28, left: 28 };
  * @param {string} tag
  * @param {Record<string, string | number>} attrs
  */
-function el(tag, attrs) {
+export function el(tag, attrs) {
   const node = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
   return node;

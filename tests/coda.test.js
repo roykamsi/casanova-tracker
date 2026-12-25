@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { creaCoda, applicaCoda, eTransitorio } from '../src/lib/coda.js';
+import { creaCoda, applicaCoda, applicaCodaA, eTransitorio } from '../src/lib/coda.js';
 
 /** @typedef {import('../src/lib/coda.js').Operazione} Operazione */
 /** @typedef {import('../src/lib/model.js').Interazione} Interazione */
@@ -34,6 +34,10 @@ function remotoFinto(guasto = (/** @type {string} */ _chiamata) => {}) {
     upsertScelte: async (r) => { guasto(`scelte ${r.campo}`); chiamate.push(`scelte ${r.campo}`); },
     /** @param {string} id */
     elimina: async (id) => { guasto(`delete ${id}`); chiamate.push(`delete ${id}`); },
+    /** @param {string} t @param {{ id: string }} r */
+    upsertIn: async (t, r) => { guasto(`${t} ${r.id}`); chiamate.push(`${t} ${r.id}`); },
+    /** @param {string} t @param {string} id */
+    eliminaDa: async (t, id) => { chiamate.push(`delete ${t} ${id}`); },
   };
 }
 
@@ -145,6 +149,8 @@ test('modifica fatta mentre la versione precedente è in viaggio: non va persa',
     },
     upsertScelte: async () => {},
     elimina: async () => {},
+    upsertIn: async () => {},
+    eliminaDa: async () => {},
   };
   const coda = creaCoda({ deposito, remoto });
   await coda.accoda({ tipo: 'upsert', riga: riga('a', undefined, 'v1') });
@@ -211,6 +217,32 @@ test('scelte: vanno alla loro tabella, nell\'ordine, e non compaiono tra le inte
   assert.deepEqual(applicaCoda([], await coda.pendenti()).map((r) => r.id), ['a']);
   await coda.sincronizza();
   assert.deepEqual(remoto.chiamate, ['scelte luogo', 'upsert a']);
+});
+
+test('conversazioni: stesso id dell\'interazione, ma in coda non si sostituiscono', async () => {
+  const remoto = remotoFinto();
+  const coda = creaCoda({ deposito: depositoFinto(), remoto });
+  const conv = { id: 'a', stato: /** @type {const} */ ('attiva'), note: 'x', voci: [] };
+  await coda.accoda({ tipo: 'upsert', riga: riga('a') });
+  await coda.accoda({ tipo: 'upsert', tabella: 'conversazioni', riga: conv });
+  await coda.accoda({ tipo: 'delete', tabella: 'richieste', rigaId: 'a' });
+  const ops = await coda.pendenti();
+  assert.equal(ops.length, 3);
+  assert.deepEqual(applicaCoda([], ops).map((r) => r.id), ['a'], 'la delete di una CR non tocca le interazioni');
+  assert.deepEqual(applicaCodaA('conversazioni', [{ ...conv, note: 'vecchia' }], ops), [conv]);
+  assert.deepEqual(applicaCodaA('richieste', [{ id: 'a', creata_il: '2026-12-01T10:00:00Z', testo: 't', fatta: false }], ops), []);
+  await coda.sincronizza();
+  assert.deepEqual(remoto.chiamate, ['upsert a', 'conversazioni a', 'delete richieste a']);
+});
+
+test('tabella mancante sul server: le interazioni partono lo stesso', async () => {
+  const deposito = depositoFinto();
+  const remoto = remotoFinto((c) => { if (c.startsWith('conversazioni')) throw Object.assign(new Error('no table'), { code: 'PGRST205' }); });
+  const coda = creaCoda({ deposito, remoto });
+  await coda.accoda({ tipo: 'upsert', tabella: 'conversazioni', riga: { id: 'a', stato: 'attesa', note: '', voci: [] } });
+  await coda.accoda({ tipo: 'upsert', riga: riga('b') });
+  assert.deepEqual(await coda.sincronizza(), { inviate: 1, offline: false });
+  assert.deepEqual([...deposito.m.keys()], ['conversazioni:a']);
 });
 
 test('eTransitorio: rete e sessione si riprovano, dati rifiutati no', () => {

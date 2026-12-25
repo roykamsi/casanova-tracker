@@ -1,10 +1,10 @@
-// Unico punto da cui le viste leggono e scrivono le interazioni.
+// Unico punto da cui le viste leggono e scrivono i dati.
 // Le scritture vanno prima nella coda locale (IndexedDB) e poi, appena si può, a Supabase:
 // salvare funziona anche senza rete. Le letture usano il server se risponde,
 // altrimenti l'ultima copia scaricata; in entrambi i casi con sopra le modifiche ancora in coda.
 import { supabase } from './supabase.js';
-import { depositoCoda, copiaLocale, scelteLocali, svuotaTutto } from './locale.js';
-import { creaCoda, applicaCoda, eTransitorio } from '../lib/coda.js';
+import { depositoCoda, copiaLocale, scelteLocali, tabelleLocali, svuotaTutto } from './locale.js';
+import { creaCoda, applicaCoda, applicaCodaA, eTransitorio } from '../lib/coda.js';
 import { aggiornaRiga } from '../lib/model.js';
 import { unisci, daSalvare, campoValido } from '../lib/scelte.js';
 
@@ -13,8 +13,18 @@ import { unisci, daSalvare, campoValido } from '../lib/scelte.js';
 /** @typedef {import('../lib/model.js').Catalogo} Catalogo */
 /** @typedef {import('../lib/model.js').CampoKey} CampoKey */
 /** @typedef {import('../lib/model.js').Opzione} Opzione */
+/** @typedef {import('../lib/coda.js').Tabella} Tabella */
+/** @typedef {import('../lib/coda.js').Righe} Righe */
+/** @typedef {import('../lib/conversazioni.js').Conversazione} Conversazione */
+/** @typedef {import('../lib/richieste.js').Richiesta} Richiesta */
 
 const COLONNE = 'id, creata_il, azione, luogo, luogo_nuovo, tempo_pre, amici, motivo, pentimento, vibe, scioltezza, impressione_confermata, contatto, contatto_tipo, nota';
+
+/** @type {Record<Tabella, string>} */
+const COLONNE_TABELLE = {
+  conversazioni: 'id, stato, note, voci',
+  richieste: 'id, creata_il, testo, fatta',
+};
 
 /**
  * Errore di Supabase → Error che conserva il codice, per distinguere rete assente da riga rifiutata.
@@ -40,6 +50,16 @@ const coda = creaCoda({
       const { error } = await supabase.from('interazioni').delete().eq('id', id);
       if (error) throw errore(error);
       await copiaLocale.togli(id);
+    },
+    async upsertIn(tabella, riga) {
+      const { error } = await supabase.from(tabella).upsert(/** @type {any} */ (riga));
+      if (error) throw errore(error);
+      await tabelleLocali.metti(tabella, riga);
+    },
+    async eliminaDa(tabella, id) {
+      const { error } = await supabase.from(tabella).delete().eq('id', id);
+      if (error) throw errore(error);
+      await tabelleLocali.togli(tabella, id);
     },
   },
 });
@@ -144,8 +164,10 @@ export async function get(id) {
   return locale ? aggiornaRiga(locale) : null;
 }
 
-/** @param {string} id */
+/** Elimina l'interazione e, se c'è, la sua conversazione. @param {string} id */
 export async function remove(id) {
+  const conversazioni = applicaCodaA('conversazioni', await tabelleLocali.tutte('conversazioni'), await coda.pendenti());
+  if (conversazioni.some((c) => c.id === id)) await coda.accoda({ tipo: 'delete', tabella: 'conversazioni', rigaId: id });
   await coda.accoda({ tipo: 'delete', id });
   sincronizza();
 }
@@ -155,18 +177,70 @@ export async function remove(id) {
  * poi le invia in un solo giro. Le scelte prima: le righe possono usarle.
  * @param {Interazione[]} righe
  * @param {Partial<Record<CampoKey, Opzione[]>>} [scelte]
+ * @param {{ conversazioni?: Conversazione[], richieste?: Richiesta[] }} [altro]
  */
-export async function importa(righe, scelte = {}) {
+export async function importa(righe, scelte = {}, { conversazioni = [], richieste = [] } = {}) {
   for (const [campo, opzioni] of Object.entries(scelte)) {
     if (campoValido(campo) && opzioni) await accodaScelte(campo, opzioni);
   }
   for (const riga of righe) await coda.accoda({ tipo: 'upsert', riga });
+  for (const riga of conversazioni) await coda.accoda({ tipo: 'upsert', tabella: 'conversazioni', riga });
+  for (const riga of richieste) await coda.accoda({ tipo: 'upsert', tabella: 'richieste', riga });
   sincronizza();
 }
 
 /** Quante modifiche non sono ancora arrivate al server. */
 export async function nonInviate() {
   return (await coda.pendenti()).length;
+}
+
+// ---------- Conversazioni e richieste ----------
+
+/**
+ * Dal server se risponde, altrimenti l'ultima copia, con sopra la coda. Un errore del server
+ * (es. schema non ancora aggiornato) non blocca il resto dell'app: si usa la copia.
+ * @template {Tabella} T
+ * @param {T} tabella
+ * @returns {Promise<Righe[T][]>}
+ */
+async function leggi(tabella) {
+  const irraggiungibile = await sincronizza();
+  /** @type {Righe[T][] | null} */
+  let righe = null;
+  if (!irraggiungibile) {
+    try {
+      const { data, error } = await supabase.from(tabella).select(COLONNE_TABELLE[tabella]);
+      if (error) throw errore(error);
+      righe = /** @type {Righe[T][]} */ (/** @type {unknown} */ (data));
+      await tabelleLocali.sostituisci(tabella, righe);
+    } catch (err) {
+      if (eTransitorio(err)) segnaOffline(true);
+      else console.error(`Tabella ${tabella} non letta dal server`, err);
+    }
+  }
+  righe ??= await tabelleLocali.tutte(tabella);
+  return applicaCodaA(tabella, righe, await coda.pendenti());
+}
+
+export const listaConversazioni = () => leggi('conversazioni');
+export const listaRichieste = () => leggi('richieste');
+
+/** @param {Conversazione} riga */
+export async function salvaConversazione(riga) {
+  await coda.accoda({ tipo: 'upsert', tabella: 'conversazioni', riga });
+  sincronizza();
+}
+
+/** @param {Richiesta} riga */
+export async function salvaRichiesta(riga) {
+  await coda.accoda({ tipo: 'upsert', tabella: 'richieste', riga });
+  sincronizza();
+}
+
+/** @param {string} id */
+export async function eliminaRichiesta(id) {
+  await coda.accoda({ tipo: 'delete', tabella: 'richieste', rigaId: id });
+  sincronizza();
 }
 
 // ---------- Scelte personalizzate ----------

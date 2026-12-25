@@ -1,7 +1,7 @@
 import { currentSession, signOut } from '../../data/auth.js';
-import { list, importa, nonInviate, dimenticaDispositivo, catalogo } from '../../data/store.js';
+import { list, listaConversazioni, listaRichieste, importa, nonInviate, dimenticaDispositivo, catalogo } from '../../data/store.js';
 import { CAMPI, catalogoBase } from '../../lib/model.js';
-import { creaBackup, leggiBackup, confronta, nomeFile } from '../../lib/backup.js';
+import { creaBackup, leggiBackup, confronta, conversazioniDiverse, richiesteDiverse, nomeFile } from '../../lib/backup.js';
 import { fromTemplate, ref, conferma } from '../dom.js';
 
 const MAX_BYTE = 5_000_000; // un backup vero pesa pochi KB: oltre è quasi certamente il file sbagliato
@@ -54,14 +54,22 @@ export function impostazioniView(root) {
 
   /** Le interazioni come le vedi nell'app (server o copia locale, più la coda). */
   let righe = /** @type {import('../../lib/model.js').Interazione[]} */ ([]);
+  /** @type {import('../../lib/conversazioni.js').Conversazione[]} */
+  let conversazioni = [];
+  /** @type {import('../../lib/richieste.js').Richiesta[]} */
+  let richieste = [];
+  const crMeta = ref(view, 'crMeta', HTMLElement);
   function carica() {
-    return Promise.all([list(), catalogo()])
-      .then(([r, c]) => {
+    return Promise.all([list(), catalogo(), listaConversazioni(), listaRichieste()])
+      .then(([r, c, conv, cr]) => {
+        conversazioni = conv;
+        richieste = cr;
+        crMeta.textContent = `${cr.filter((x) => !x.fatta).length} da fare`;
         righe = r;
         cat = c;
         mostraConteggi();
         esportaMeta.textContent = interazioni(r.length);
-        esporta.disabled = r.length === 0;
+        esporta.disabled = r.length === 0 && cr.length === 0;
       })
       .catch((e) => mostra(`Dati non caricati: ${e instanceof Error ? e.message : e}`, [], true));
   }
@@ -85,7 +93,7 @@ export function impostazioniView(root) {
 
   // ---------- Esporta ----------
   esporta.addEventListener('click', async () => {
-    const contenuto = JSON.stringify(creaBackup(righe, new Date(), cat), null, 2);
+    const contenuto = JSON.stringify(creaBackup(righe, new Date(), cat, { conversazioni, richieste }), null, 2);
     const f = new File([contenuto], nomeFile(), { type: 'application/json' });
     // Sul telefono il foglio di condivisione ("Salva su File", AirDrop…); sul computer un normale download
     const telefono = matchMedia('(pointer: coarse)').matches;
@@ -118,7 +126,12 @@ export function impostazioniView(root) {
     const { nuove, sostituite, identiche } = confronta(letto.righe, righe);
     const daImportare = [...nuove, ...sostituite];
     const campiScelte = Object.keys(letto.scelte).length;
-    if (daImportare.length === 0 && campiScelte === 0) {
+    const altro = {
+      conversazioni: conversazioniDiverse(letto.conversazioni, conversazioni),
+      richieste: richiesteDiverse(letto.richieste, richieste),
+    };
+    const nAltro = altro.conversazioni.length + altro.richieste.length;
+    if (daImportare.length === 0 && campiScelte === 0 && nAltro === 0) {
       return mostra(`Niente da importare: ${letto.righe.length === 1 ? "l'interazione del file c'è già" : `le ${letto.righe.length} interazioni del file ci sono già`}, identiche.`);
     }
 
@@ -127,17 +140,19 @@ export function impostazioniView(root) {
       sostituite.length && `${sostituite.length === 1 ? '1 sostituisce quella' : `${sostituite.length} sostituiscono quelle`} con lo stesso id.`,
       identiche && `${identiche === 1 ? '1 è già presente, identica: saltata' : `${identiche} sono già presenti, identiche: saltate`}.`,
       campiScelte && `Scelte nuove per ${campiScelte === 1 ? '1 campo' : `${campiScelte} campi`}.`,
+      altro.conversazioni.length && `Conversazioni nuove o diverse: ${altro.conversazioni.length}.`,
+      altro.richieste.length && `CR nuove o diverse: ${altro.richieste.length}.`,
     ].filter(Boolean).join(' ');
     if (!(await conferma(dialogImporta))) return;
 
     try {
-      await importa(daImportare, letto.scelte);
+      await importa(daImportare, letto.scelte, altro);
     } catch (e) {
       return mostra(`Import non riuscito: ${e instanceof Error ? e.message : e}`, [], true);
     }
     mostra(daImportare.length
       ? `Importate ${interazioni(daImportare.length)}. Partono verso il server appena c'è rete.`
-      : 'Scelte importate.');
+      : 'Backup importato.');
     carica();
   });
 

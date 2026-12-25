@@ -1,5 +1,6 @@
-import { list, onStato, sincronizza } from '../../data/store.js';
+import { list, listaConversazioni, onStato, sincronizza } from '../../data/store.js';
 import { contaParlate, combo, OBIETTIVO } from '../../lib/stats.js';
+import { contatti, conteggi, SLOT } from '../../lib/conversazioni.js';
 import { descriviStato } from '../../lib/coda.js';
 import { fromTemplate, ref } from '../dom.js';
 import { onAggiornamento, aggiorna } from '../aggiornamenti.js';
@@ -19,8 +20,13 @@ export function homeView(root) {
   const comboNumero = ref(view, 'comboNumero', HTMLElement);
   const comboTesto = ref(view, 'comboTesto', HTMLElement);
 
-  list()
-    .then((righe) => {
+  const appuntamenti = ref(view, 'appuntamenti', HTMLElement);
+  const miss = ref(view, 'miss', HTMLElement);
+  const missNumero = ref(view, 'missNumero', HTMLElement);
+  const slot = ref(view, 'slot', HTMLElement);
+
+  Promise.all([list(), listaConversazioni()])
+    .then(([righe, conversazioni]) => {
       const n = contaParlate(righe);
       count.textContent = String(n);
       bar.style.width = `${Math.min(n / OBIETTIVO, 1) * 100}%`;
@@ -31,6 +37,11 @@ export function homeView(root) {
       comboNumero.textContent = String(c.serie);
       comboTesto.textContent = c.contatti > 0 ? "dall'ultimo contatto" : 'senza contatti finora';
       comboEl.hidden = n === 0;
+      const k = conteggi(contatti(righe, conversazioni));
+      appuntamenti.textContent = String(k.appuntamenti);
+      missNumero.textContent = String(k.miss);
+      miss.hidden = n === 0;
+      slot.textContent = `${k.attive} di ${SLOT} slot`;
     })
     .catch((e) => {
       error.textContent = e instanceof Error ? e.message : String(e);

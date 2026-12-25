@@ -52,16 +52,31 @@
     </header>
     <section class="page home">
       <div class="counter">
-        <p class="counter__value"><span data-ref="count">–</span><span class="counter__goal">/100</span></p>
+        <div class="counter__numeri">
+          <div>
+            <p class="counter__value"><span data-ref="count">–</span><span class="counter__goal">/100</span></p>
+            <p class="counter__nome">Approcci</p>
+          </div>
+          <div>
+            <p class="counter__value" data-ref="appuntamenti">–</p>
+            <p class="counter__nome">Appuntamenti</p>
+          </div>
+        </div>
         <div class="progress" data-ref="progress" role="progressbar" aria-label="Obiettivo"
              aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="progress__bar" data-ref="bar"></div>
         </div>
         <p class="muted">Contano vibe check e dichiarati</p>
+        <div class="counter__pillole">
         <p class="combo" data-ref="combo" hidden>
           <span class="combo__numero" data-ref="comboNumero"></span>
           <span data-ref="comboTesto"></span>
         </p>
+        <p class="combo" data-ref="miss" hidden>
+          <span class="combo__numero" data-ref="missNumero"></span>
+          <span>Miss</span>
+        </p>
+        </div>
       </div>
       <button class="sync sync--nuova" data-ref="aggiorna" type="button" hidden>
         <svg class="sync__icona" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
@@ -82,6 +97,10 @@
         <a class="menu__item" href="#/storico">
           <span>Storico</span>
           <span class="menu__meta" data-ref="totale"></span>
+        </a>
+        <a class="menu__item" href="#/conversazioni">
+          <span>Conversazioni</span>
+          <span class="menu__meta" data-ref="slot"></span>
         </a>
         <a class="menu__item" href="#/statistiche">
           <span>Statistiche</span>
@@ -163,7 +182,7 @@
       <dialog class="dialog" data-ref="dialogElimina">
         <form method="dialog">
           <p class="dialog__title">Eliminare questa interazione?</p>
-          <p class="dialog__text">Non si può annullare.</p>
+          <p class="dialog__text">Non si può annullare. Se c'è una conversazione collegata, si eliminano anche note, appuntamenti e diario.</p>
           <div class="dialog__actions">
             <button class="btn btn--secondary" value="annulla">Annulla</button>
             <button class="btn btn--danger" value="ok">Elimina</button>
@@ -257,6 +276,174 @@
     </li>
   </template>
 
+  <!-- Ragazze di cui ho il contatto: 2 slot attivi, in attesa, Miss -->
+  <template id="tpl-conversazioni">
+    <header class="topbar">
+      <a class="topbar__back" href="#/">
+        <svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true">
+          <path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.5"
+                stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Home
+      </a>
+      <h1 class="topbar__title">Conversazioni</h1>
+    </header>
+    <section class="page">
+      <p class="muted" data-ref="stato">Caricamento…</p>
+      <div class="gruppo" data-ref="contenuto" hidden>
+        <h2 class="sezione" data-ref="slotTitolo"></h2>
+        <ul class="contatti contatti--slot" data-ref="slot"></ul>
+        <div class="gruppo" data-ref="attesaBlocco">
+          <h2 class="sezione" data-ref="attesaTitolo"></h2>
+          <ul class="contatti" data-ref="attesa"></ul>
+        </div>
+        <div class="gruppo" data-ref="missBlocco">
+          <h2 class="sezione" data-ref="missTitolo"></h2>
+          <ul class="contatti" data-ref="miss"></ul>
+        </div>
+      </div>
+    </section>
+  </template>
+
+  <template id="tpl-contatto">
+    <li>
+      <a class="contatto" data-ref="link">
+        <span class="contatto__testa">
+          <strong data-ref="luogo"></strong>
+          <span class="muted" data-ref="appuntamenti"></span>
+        </span>
+        <span class="contatto__dettagli" data-ref="dettagli"></span>
+        <span class="voce__nota" data-ref="nota"></span>
+      </a>
+    </li>
+  </template>
+
+  <template id="tpl-slot-libero">
+    <li class="slot-libero">Slot libero</li>
+  </template>
+
+  <template id="tpl-conversazione">
+    <header class="topbar">
+      <a class="topbar__back" href="#/conversazioni">
+        <svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true">
+          <path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.5"
+                stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Elenco
+      </a>
+      <h1 class="topbar__title" data-ref="titolo"></h1>
+    </header>
+    <section class="page">
+      <p class="muted" data-ref="avviso">Caricamento…</p>
+      <div class="gruppo" data-ref="contenuto" hidden>
+        <div class="conv__testa">
+          <span class="badge" data-ref="stato"></span>
+          <span class="muted" data-ref="dettagli"></span>
+          <a class="conv__link" data-ref="interazione">Interazione</a>
+        </div>
+        <div class="conv__azioni">
+          <button class="btn btn--primary" data-ref="attiva" type="button"></button>
+          <button class="btn btn--secondary" data-ref="miss" type="button">Segna come Miss</button>
+        </div>
+        <p class="sezione__nota muted" data-ref="pieni" hidden></p>
+        <p class="error-text" data-ref="errore" role="alert" hidden></p>
+
+        <h2 class="sezione">Note su di lei</h2>
+        <textarea class="area" data-ref="note" rows="5" aria-label="Note su di lei"
+                  placeholder="Cosa le piace, di cosa avete parlato…" autocomplete="off"></textarea>
+        <p class="sezione__nota muted">Niente dettagli che la rendano riconoscibile. Si salvano da sole.</p>
+
+        <h2 class="sezione">Appuntamenti e diario</h2>
+        <div class="conv__azioni">
+          <button class="btn btn--secondary" data-ref="nuovoAppuntamento" type="button">+ Appuntamento</button>
+          <button class="btn btn--secondary" data-ref="nuovoDiario" type="button">+ Diario</button>
+        </div>
+        <p class="sezione__nota muted" data-ref="vociVuoto">Segna gli appuntamenti e cosa impari, errori compresi.</p>
+        <ul class="contatti" data-ref="voci"></ul>
+      </div>
+    </section>
+
+    <dialog class="dialog" data-ref="dialog">
+      <form method="dialog">
+        <p class="dialog__title" data-ref="dialogTitolo"></p>
+        <label class="field dialog__campo">
+          <span class="field__label">Giorno</span>
+          <input class="field__input" data-ref="quando" type="datetime-local">
+        </label>
+        <label class="field dialog__campo">
+          <span class="field__label" data-ref="testoLabel"></span>
+          <textarea class="area" data-ref="testo" rows="4" autocomplete="off"></textarea>
+        </label>
+        <label class="field dialog__campo">
+          <span class="field__label">Cosa posso imparare, e perché</span>
+          <textarea class="area" data-ref="perche" rows="4" autocomplete="off"></textarea>
+        </label>
+        <p class="error-text" data-ref="voceErrore" hidden></p>
+        <div class="dialog__actions">
+          <button class="btn btn--secondary" value="annulla">Annulla</button>
+          <button class="btn btn--primary" value="ok">Salva</button>
+        </div>
+        <button class="btn btn--ghost btn--block dialog__elimina" data-ref="eliminaVoce" type="button">Elimina</button>
+      </form>
+    </dialog>
+  </template>
+
+  <template id="tpl-voce-diario">
+    <li>
+      <button class="contatto" data-ref="apri" type="button">
+        <span class="contatto__testa">
+          <span class="badge" data-ref="tipo"></span>
+          <span class="contatto__dettagli" data-ref="quando"></span>
+        </span>
+        <span class="diario__testo" data-ref="testo"></span>
+        <span class="diario__perche" data-ref="percheBlocco">
+          <span class="contatto__dettagli">Cosa imparo</span>
+          <span class="diario__testo" data-ref="perche"></span>
+        </span>
+      </button>
+    </li>
+  </template>
+
+  <template id="tpl-richieste">
+    <header class="topbar">
+      <a class="topbar__back" href="#/impostazioni">
+        <svg viewBox="0 0 12 20" width="12" height="20" aria-hidden="true">
+          <path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.5"
+                stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Impostazioni
+      </a>
+      <h1 class="topbar__title">CR</h1>
+    </header>
+    <section class="page">
+      <button class="btn btn--secondary btn--block" data-ref="nuova" type="button" disabled>+ Nuova CR</button>
+      <p class="error-text" data-ref="errore" role="alert" hidden></p>
+      <p class="muted" data-ref="stato">Caricamento…</p>
+      <ul class="contatti" data-ref="lista"></ul>
+    </section>
+    <dialog class="dialog" data-ref="dialog">
+      <form method="dialog">
+        <p class="dialog__title" data-ref="dialogTitolo"></p>
+        <label class="field dialog__campo">
+          <span class="field__label">Cosa vuoi cambiare</span>
+          <textarea class="area" data-ref="testo" rows="5" autocomplete="off"></textarea>
+        </label>
+        <div class="dialog__actions">
+          <button class="btn btn--secondary" value="annulla">Annulla</button>
+          <button class="btn btn--primary" value="ok">Salva</button>
+        </div>
+        <button class="btn btn--ghost btn--block dialog__elimina" data-ref="elimina" type="button">Elimina</button>
+      </form>
+    </dialog>
+  </template>
+
+  <template id="tpl-richiesta">
+    <li class="richiesta">
+      <input class="richiesta__fatta" data-ref="fatta" type="checkbox">
+      <button class="richiesta__testo" data-ref="testo" type="button"></button>
+    </li>
+  </template>
+
   <template id="tpl-statistiche">
     <header class="topbar">
       <a class="topbar__back" href="#/">
@@ -288,7 +475,31 @@
           <span class="kpi__label">Contatti</span>
           <span class="kpi__value" data-ref="kpiContatti"></span>
         </div>
+        <div class="kpi__tile">
+          <span class="kpi__label">Appuntamenti</span>
+          <span class="kpi__value" data-ref="kpiAppuntamenti"></span>
+        </div>
+        <div class="kpi__tile">
+          <span class="kpi__label">Miss</span>
+          <span class="kpi__value" data-ref="kpiMiss"></span>
+        </div>
       </div>
+
+      <article class="card" data-ref="cardGiorni" hidden>
+        <h2 class="card__title">Approcci al giorno</h2>
+        <p class="card__sub" data-ref="giorniSub"></p>
+        <div class="linea" data-ref="graficoGiorni">
+          <div class="tooltip" data-ref="tooltipGiorni" hidden></div>
+        </div>
+        <div class="periodi" data-ref="periodi" role="group" aria-label="Periodo">
+          <button class="periodi__btn" type="button" data-giorni="7">7 g</button>
+          <button class="periodi__btn" type="button" data-giorni="30">1 mese</button>
+          <button class="periodi__btn" type="button" data-giorni="90">3 mesi</button>
+          <button class="periodi__btn" type="button" data-giorni="tutto">Tutto</button>
+        </div>
+        <p class="card__nota muted">Pizzica per ingrandire, trascina per scorrere, tocca un giorno per il dettaglio.</p>
+        <div data-ref="tabellaGiorni"></div>
+      </article>
 
       <article class="card" data-ref="cardLuoghi" hidden>
         <h2 class="card__title">Per luogo</h2>
@@ -361,6 +572,14 @@
       <nav class="menu" data-ref="campi"></nav>
       <p class="sezione__nota muted">Ordine, nomi, scelte nuove e archiviate.</p>
 
+      <h2 class="sezione">App</h2>
+      <nav class="menu">
+        <a class="menu__item" href="#/impostazioni/cr">
+          <span>Change request (CR)</span>
+          <span class="menu__meta" data-ref="crMeta"></span>
+        </a>
+      </nav>
+
       <h2 class="sezione">Backup</h2>
       <div class="menu">
         <button class="menu__item" data-ref="esporta" type="button" disabled>
@@ -373,8 +592,8 @@
         </label>
       </div>
       <p class="sezione__nota muted">
-        Il file contiene tutte le interazioni, note comprese: tienilo in un posto privato.
-        Importando, quelle con lo stesso id vengono sostituite; nessuna viene cancellata.
+        Il file contiene interazioni, conversazioni e CR, note comprese: tienilo in un posto privato.
+        Importando, le voci con lo stesso id vengono sostituite; nessuna viene cancellata.
       </p>
       <div class="esito" data-ref="esito" role="status" hidden>
         <p class="esito__titolo" data-ref="esitoTitolo"></p>

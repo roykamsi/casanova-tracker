@@ -31,6 +31,16 @@ export function formatGiornoOra(date) {
   return `${giornoFmt.format(date)}  ${oraFmt.format(date)}`;
 }
 
+const giornoBreveFmt = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/**
+ * "12 dic 2026"
+ * @param {string | Date} data
+ */
+export function formatGiorno(data) {
+  return giornoBreveFmt.format(new Date(data));
+}
+
 /**
  * Giorno locale "2026-12-12" di una data ISO: serve a raggruppare lo storico.
  * @param {string | Date} data

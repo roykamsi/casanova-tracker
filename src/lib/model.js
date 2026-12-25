@@ -292,7 +292,7 @@ export function aggiornaRiga(r) {
   return /** @type {T} */ (out);
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Controlla una riga come farebbe il database, più: ogni valore deve essere una scelta

@@ -109,6 +109,31 @@ create table if not exists public.scelte (
   primary key (user_id, campo)
 );
 
+-- ============ Conversazioni ============
+-- Una riga per ragazza di cui ho il contatto; id = id dell'interazione. Niente foreign key di
+-- proposito: la coda offline può inviare le righe in un altro ordine.
+create table if not exists public.conversazioni (
+  id       uuid primary key,
+  user_id  uuid not null default auth.uid()
+           references auth.users (id) on delete cascade,
+  stato    text not null default 'attesa' check (stato in ('attesa', 'attiva', 'miss')),
+  note     text not null default '' check (char_length(note) <= 2000),
+  -- appuntamenti e diario: [{ id, tipo: 'appuntamento' | 'diario', quando, testo, perche }, …]
+  voci     jsonb not null default '[]' check (jsonb_typeof(voci) = 'array')
+);
+create index if not exists conversazioni_user_idx on public.conversazioni (user_id);
+
+-- ============ Richieste (CR) per l'app ============
+create table if not exists public.richieste (
+  id         uuid primary key,
+  user_id    uuid not null default auth.uid()
+             references auth.users (id) on delete cascade,
+  creata_il  timestamptz not null default now(),
+  testo      text not null check (char_length(testo) between 1 and 1000),
+  fatta      boolean not null default false
+);
+create index if not exists richieste_user_idx on public.richieste (user_id);
+
 -- ============ Accesso: solo utenti loggati, e solo alle proprie righe ============
 revoke all on public.interazioni from anon;
 grant select, insert, update, delete on public.interazioni to authenticated;
@@ -125,6 +150,26 @@ grant select, insert, update, delete on public.scelte to authenticated;
 alter table public.scelte enable row level security;
 drop policy if exists "solo le proprie righe" on public.scelte;
 create policy "solo le proprie righe" on public.scelte
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+revoke all on public.conversazioni from anon;
+grant select, insert, update, delete on public.conversazioni to authenticated;
+alter table public.conversazioni enable row level security;
+drop policy if exists "solo le proprie righe" on public.conversazioni;
+create policy "solo le proprie righe" on public.conversazioni
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+revoke all on public.richieste from anon;
+grant select, insert, update, delete on public.richieste to authenticated;
+alter table public.richieste enable row level security;
+drop policy if exists "solo le proprie righe" on public.richieste;
+create policy "solo le proprie righe" on public.richieste
   for all
   to authenticated
   using ((select auth.uid()) = user_id)

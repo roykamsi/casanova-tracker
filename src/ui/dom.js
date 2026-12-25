@@ -36,3 +36,28 @@ export function conferma(dialog) {
     dialog.showModal();
   });
 }
+
+/**
+ * Pulsante che agisce solo al secondo tocco: il primo cambia il testo in "Conferma".
+ * @param {HTMLButtonElement} btn
+ * @param {() => void} fn
+ * @returns {() => void} rimette il pulsante com'era (es. quando si chiude il dialog)
+ */
+export function doppioTocco(btn, fn) {
+  const testo = btn.textContent;
+  let armato = false;
+  const disarma = () => {
+    armato = false;
+    btn.textContent = testo;
+  };
+  btn.addEventListener('click', () => {
+    if (armato) {
+      disarma();
+      fn();
+    } else {
+      armato = true;
+      btn.textContent = 'Conferma';
+    }
+  });
+  return disarma;
+}

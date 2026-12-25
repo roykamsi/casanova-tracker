@@ -104,6 +104,36 @@ begin
         'ottenuto', 'rifiutata: ' || sqlerrm);
     end;
 
+    -- Conversazioni e richieste
+    begin
+      insert into public.conversazioni (id, stato, note) values (gen_random_uuid(), 'attiva', 'ok');
+      esiti := esiti || jsonb_build_object('caso', 'salvo una conversazione', 'atteso', 'accettata', 'ottenuto', 'accettata');
+    exception when others then
+      esiti := esiti || jsonb_build_object('caso', 'salvo una conversazione', 'atteso', 'accettata',
+        'ottenuto', 'rifiutata: ' || sqlerrm);
+    end;
+    begin
+      insert into public.conversazioni (id, stato) values (gen_random_uuid(), 'boh');
+      esiti := esiti || jsonb_build_object('caso', 'conversazione con stato inesistente', 'atteso', 'rifiutata', 'ottenuto', 'accettata');
+    exception when others then
+      esiti := esiti || jsonb_build_object('caso', 'conversazione con stato inesistente', 'atteso', 'rifiutata',
+        'ottenuto', 'rifiutata: ' || sqlerrm);
+    end;
+    begin
+      insert into public.richieste (id, testo) values (gen_random_uuid(), 'prova');
+      esiti := esiti || jsonb_build_object('caso', 'salvo una CR', 'atteso', 'accettata', 'ottenuto', 'accettata');
+    exception when others then
+      esiti := esiti || jsonb_build_object('caso', 'salvo una CR', 'atteso', 'accettata',
+        'ottenuto', 'rifiutata: ' || sqlerrm);
+    end;
+    begin
+      insert into public.richieste (id, testo) values (gen_random_uuid(), '');
+      esiti := esiti || jsonb_build_object('caso', 'CR vuota', 'atteso', 'rifiutata', 'ottenuto', 'accettata');
+    exception when others then
+      esiti := esiti || jsonb_build_object('caso', 'CR vuota', 'atteso', 'rifiutata',
+        'ottenuto', 'rifiutata: ' || sqlerrm);
+    end;
+
     -- Lettura: un altro utente loggato non vede niente
     perform set_config('request.jwt.claims',
       json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
@@ -112,6 +142,9 @@ begin
       'atteso', '0 righe', 'ottenuto', format('%s righe', dopo));
     select count(*) into dopo from public.scelte;
     esiti := esiti || jsonb_build_object('caso', 'un altro utente non vede le mie scelte',
+      'atteso', '0 righe', 'ottenuto', format('%s righe', dopo));
+    select (select count(*) from public.conversazioni) + (select count(*) from public.richieste) into dopo;
+    esiti := esiti || jsonb_build_object('caso', 'un altro utente non vede conversazioni e CR',
       'atteso', '0 righe', 'ottenuto', format('%s righe', dopo));
 
     -- Lettura: chi non è loggato (anon) non può leggere la tabella

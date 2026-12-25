@@ -11,7 +11,7 @@
 // VERSIONE e FILE li scrive `npm run sw`: cambia un byte di un file → cambia la versione → aggiornamento.
 
 // <generato da scripts/aggiorna-sw.js: non modificare a mano>
-const VERSIONE = 'f1a47ed09827';
+const VERSIONE = '046bd001d25e';
 const FILE = [
   'config.js',
   'css/app.css',
@@ -28,8 +28,11 @@ const FILE = [
   'src/data/supabase.js',
   'src/lib/backup.js',
   'src/lib/coda.js',
+  'src/lib/conversazioni.js',
   'src/lib/date.js',
+  'src/lib/finestra.js',
   'src/lib/model.js',
+  'src/lib/richieste.js',
   'src/lib/scelte.js',
   'src/lib/stats.js',
   'src/lib/storico.js',
@@ -37,14 +40,18 @@ const FILE = [
   'src/ui/aggiornamenti.js',
   'src/ui/dom.js',
   'src/ui/gesti.js',
+  'src/ui/grafico-barre.js',
   'src/ui/grafico-linea.js',
   'src/ui/main.js',
   'src/ui/router.js',
   'src/ui/tema.js',
+  'src/ui/views/conversazione.js',
+  'src/ui/views/conversazioni.js',
   'src/ui/views/home.js',
   'src/ui/views/impostazioni.js',
   'src/ui/views/inserimento.js',
   'src/ui/views/login.js',
+  'src/ui/views/richieste.js',
   'src/ui/views/scelte.js',
   'src/ui/views/statistiche.js',
   'src/ui/views/storico.js',

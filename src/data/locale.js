@@ -1,14 +1,17 @@
 // Dati sul dispositivo, in IndexedDB:
 // - "coda":  le modifiche non ancora arrivate a Supabase (una per id);
 // - "righe": l'ultima copia scaricata dal server, per vedere storico e statistiche offline;
-// - "scelte": l'ultima copia delle scelte personalizzate (una voce per campo).
+// - "scelte": l'ultima copia delle scelte personalizzate (una voce per campo);
+// - "conversazioni" e "richieste": l'ultima copia di queste tabelle.
 
 /** @typedef {import('../lib/model.js').Interazione} Interazione */
 /** @typedef {import('../lib/coda.js').Operazione} Operazione */
 /** @typedef {import('../lib/coda.js').RigaScelte} RigaScelte */
+/** @typedef {import('../lib/coda.js').Tabella} Tabella */
+/** @typedef {import('../lib/coda.js').Righe} Righe */
 
 const NOME = 'vibe-check';
-const VERSIONE = 2;
+const VERSIONE = 3;
 
 /** @type {Promise<IDBDatabase> | null} */
 let aperto = null;
@@ -21,6 +24,9 @@ function db() {
       if (!nomi.contains('coda')) req.result.createObjectStore('coda', { keyPath: 'id' });
       if (!nomi.contains('righe')) req.result.createObjectStore('righe', { keyPath: 'id' });
       if (!nomi.contains('scelte')) req.result.createObjectStore('scelte', { keyPath: 'campo' }); // dalla versione 2
+      for (const n of /** @type {const} */ (['conversazioni', 'richieste'])) { // dalla versione 3
+        if (!nomi.contains(n)) req.result.createObjectStore(n, { keyPath: 'id' });
+      }
     };
     // Un'altra scheda con la versione nuova chiede di aggiornare il database: chiudo e riapro alla prossima
     req.onblocked = () => console.warn('IndexedDB: aggiornamento in attesa che si chiudano le altre schede');
@@ -36,7 +42,7 @@ function db() {
 /**
  * Esegue `fn` in una transazione e risolve quando la transazione è scritta su disco.
  * @template T
- * @param {'coda' | 'righe' | 'scelte'} nome
+ * @param {'coda' | 'righe' | 'scelte' | import('../lib/coda.js').Tabella} nome
  * @param {IDBTransactionMode} modo
  * @param {(store: IDBObjectStore) => IDBRequest<T> | void} fn
  * @returns {Promise<T | undefined>}
@@ -96,9 +102,28 @@ export const scelteLocali = {
   },
 };
 
-/** Cancella coda, copia locale e scelte (all'uscita). */
+/** Copia locale delle tabelle semplici (conversazioni, richieste). */
+export const tabelleLocali = {
+  /** @template {Tabella} T @param {T} tabella @returns {Promise<Righe[T][]>} */
+  tutte: async (tabella) => /** @type {Righe[T][]} */ (await tx(tabella, 'readonly', (s) => s.getAll())) ?? [],
+  /** @template {Tabella} T @param {T} tabella @param {Righe[T]} riga */
+  metti: async (tabella, riga) => { await tx(tabella, 'readwrite', (s) => s.put(riga)); },
+  /** @param {Tabella} tabella @param {string} id */
+  togli: async (tabella, id) => { await tx(tabella, 'readwrite', (s) => s.delete(id)); },
+  /** @template {Tabella} T @param {T} tabella @param {Righe[T][]} righe */
+  sostituisci: async (tabella, righe) => {
+    await tx(tabella, 'readwrite', (s) => {
+      s.clear();
+      for (const r of righe) s.put(r);
+    });
+  },
+};
+
+/** Cancella tutti i dati dal dispositivo (all'uscita). */
 export async function svuotaTutto() {
   await tx('coda', 'readwrite', (s) => { s.clear(); });
   await tx('righe', 'readwrite', (s) => { s.clear(); });
   await tx('scelte', 'readwrite', (s) => { s.clear(); });
+  await tx('conversazioni', 'readwrite', (s) => { s.clear(); });
+  await tx('richieste', 'readwrite', (s) => { s.clear(); });
 }

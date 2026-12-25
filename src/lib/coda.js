@@ -15,15 +15,25 @@
  */
 
 /**
+ * Tabelle semplici (una riga per id). In coda l'id è '<tabella>:<id>': una conversazione ha
+ * lo stesso id della sua interazione e non deve prenderne il posto.
+ * @typedef {{ conversazioni: import('./conversazioni.js').Conversazione, richieste: import('./richieste.js').Richiesta }} Righe
+ */
+/** @typedef {keyof Righe} Tabella */
+/** @typedef {{ [T in Tabella]: { tipo: 'upsert', tabella: T, riga: Righe[T] } | { tipo: 'delete', tabella: T, rigaId: string } }[Tabella]} RichiestaTabella */
+
+/**
  * Senza `tabella` l'operazione riguarda le interazioni.
  * @typedef {{ id: string, tipo: 'upsert', tabella?: undefined, riga: Interazione, quando: number }
  *   | { id: string, tipo: 'upsert', tabella: 'scelte', riga: RigaScelte, quando: number }
- *   | { id: string, tipo: 'delete', tabella?: undefined, quando: number }} Operazione
+ *   | { id: string, tipo: 'delete', tabella?: undefined, quando: number }
+ *   | (RichiestaTabella & { id: string, quando: number })} Operazione
  */
 /**
  * @typedef {{ tipo: 'upsert', tabella?: undefined, riga: Interazione }
  *   | { tipo: 'upsert', tabella: 'scelte', riga: RigaScelte }
- *   | { tipo: 'delete', id: string }} Richiesta
+ *   | { tipo: 'delete', tabella?: undefined, id: string }
+ *   | RichiestaTabella} Richiesta
  */
 
 /**
@@ -42,6 +52,8 @@
  *   upsert: (riga: Interazione) => Promise<void>,
  *   upsertScelte: (riga: RigaScelte) => Promise<void>,
  *   elimina: (id: string) => Promise<void>,
+ *   upsertIn: (tabella: Tabella, riga: Righe[Tabella]) => Promise<void>,
+ *   eliminaDa: (tabella: Tabella, id: string) => Promise<void>,
  * }} Remoto
  */
 
@@ -57,12 +69,13 @@
 /**
  * Errore che conviene riprovare più tardi (rete assente, server irraggiungibile, sessione da rinnovare)?
  * I codici Postgres delle classi 22 (dato non valido), 23 (vincolo violato) e 42 (permessi, colonne)
- * sono definitivi: riprovare non cambia niente.
+ * sono definitivi: riprovare non cambia niente. Così PGRST20x (tabella o colonna che manca: schema
+ * da aggiornare): non deve bloccare le altre modifiche né sembrare "offline".
  * @param {unknown} err
  */
 export function eTransitorio(err) {
   const codice = err && typeof err === 'object' && 'code' in err ? String(err.code ?? '') : '';
-  return !/^(22|23|42)/.test(codice);
+  return !/^(22|23|42|PGRST20)/.test(codice);
 }
 
 /**
@@ -96,7 +109,9 @@ export function creaCoda({ deposito, remoto, adesso = Date.now }) {
   /** @param {Richiesta} richiesta */
   async function accoda(richiesta) {
     /** @type {Operazione} */
-    const op = richiesta.tipo === 'delete'
+    const op = richiesta.tabella === 'conversazioni' || richiesta.tabella === 'richieste'
+      ? { ...richiesta, id: `${richiesta.tabella}:${richiesta.tipo === 'delete' ? richiesta.rigaId : richiesta.riga.id}`, quando: tick() }
+      : richiesta.tipo === 'delete'
       ? { id: richiesta.id, tipo: 'delete', quando: tick() }
       : richiesta.tabella === 'scelte'
         ? { id: richiesta.riga.id, tipo: 'upsert', tabella: 'scelte', riga: richiesta.riga, quando: tick() }
@@ -111,7 +126,10 @@ export function creaCoda({ deposito, remoto, adesso = Date.now }) {
     const ops = (await deposito.tutte()).sort((a, b) => a.quando - b.quando);
     for (const op of ops) {
       try {
-        if (op.tipo === 'delete') await remoto.elimina(op.id);
+        if (op.tabella === 'conversazioni' || op.tabella === 'richieste') {
+          if (op.tipo === 'delete') await remoto.eliminaDa(op.tabella, op.rigaId);
+          else await remoto.upsertIn(op.tabella, op.riga);
+        } else if (op.tipo === 'delete') await remoto.elimina(op.id);
         else if (op.tabella === 'scelte') await remoto.upsertScelte(op.riga);
         else await remoto.upsert(op.riga);
       } catch (err) {
@@ -183,11 +201,30 @@ export function creaCoda({ deposito, remoto, adesso = Date.now }) {
 export function applicaCoda(righe, ops) {
   const perId = new Map(righe.map((r) => [r.id, r]));
   for (const op of [...ops].sort((a, b) => a.quando - b.quando)) {
+    if (op.tabella) continue;
     if (op.tipo === 'delete') perId.delete(op.id);
-    else if (op.tabella !== 'scelte') perId.set(op.id, op.riga);
+    else perId.set(op.id, op.riga);
   }
   // Date.parse e non confronto di stringhe: il server scrive "+00:00", toISOString scrive "Z"
   return [...perId.values()].sort((a, b) => Date.parse(b.creata_il) - Date.parse(a.creata_il));
+}
+
+/**
+ * Come applicaCoda, per una delle tabelle semplici.
+ * @template {Tabella} T
+ * @param {T} tabella
+ * @param {Righe[T][]} righe
+ * @param {Operazione[]} ops
+ * @returns {Righe[T][]}
+ */
+export function applicaCodaA(tabella, righe, ops) {
+  const perId = new Map(righe.map((r) => [r.id, r]));
+  for (const op of [...ops].sort((a, b) => a.quando - b.quando)) {
+    if (op.tabella !== tabella) continue;
+    if (op.tipo === 'delete') perId.delete(/** @type {{ rigaId: string }} */ (op).rigaId);
+    else perId.set(op.riga.id, /** @type {Righe[T]} */ (op.riga));
+  }
+  return [...perId.values()];
 }
 
 /**

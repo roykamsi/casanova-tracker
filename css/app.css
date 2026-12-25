@@ -169,8 +169,11 @@ input, select, textarea, button { font: inherit; font-size: max(16px, 1em); colo
 .home > * { flex: none; }
 .home__tocca { flex: 1 0 calc(120px + var(--safe-bottom)); margin: -16px -20px 0; }
 .counter { display: grid; gap: 14px; text-align: center; }
-.counter__value { font-size: 72px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.counter__goal { font-size: 32px; color: var(--muted); font-weight: 600; }
+.counter__numeri { display: flex; justify-content: space-between; align-items: end; gap: 16px; }
+.counter__nome { margin-top: 6px; color: var(--muted); font-size: 15px; }
+.counter__pillole { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; }
+.counter__value { font-size: 60px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.counter__goal { font-size: 28px; color: var(--muted); font-weight: 600; }
 .combo {
   display: inline-flex;
   align-items: baseline;
@@ -690,3 +693,74 @@ label.menu__item { cursor: pointer; }
 .tabella td:not(:first-child), .tabella th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .scelte--archiviate .scelta__maniglia { visibility: hidden; }
 .gruppo { display: grid; gap: 16px; }
+
+/* ============ Conversazioni, diario, CR ============ */
+.contatti { display: grid; margin: 0; padding: 0; list-style: none; }
+.contatti:not(:empty) { border-top: 1px solid var(--line); }
+.contatto {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 12px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.contatto:active { background: var(--surface); }
+.contatto__testa { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.contatto__testa .muted, .contatto__dettagli { color: var(--muted); font-size: 15px; }
+.contatti--slot { gap: 10px; }
+.contatti--slot:not(:empty) { border-top: 0; }
+.contatti--slot .contatto, .slot-libero { min-height: 72px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 12px; }
+.slot-libero { display: grid; place-items: center; border: 1px dashed var(--line); color: var(--muted); }
+.badge--attesa, .badge--miss { color: var(--muted); }
+.badge--attiva { color: var(--accent); }
+.conv__testa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 15px; }
+.conv__link { margin-left: auto; padding: 8px 0; color: var(--accent); text-decoration: none; }
+.conv__azioni { display: flex; gap: 10px; }
+.conv__azioni .btn { flex: 1; padding: 0 8px; }
+.area {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+  line-height: 1.4;
+  resize: none;
+  outline: none;
+}
+.area:focus { border-color: var(--accent); }
+.area::placeholder { color: var(--muted); opacity: .6; }
+.diario__testo { white-space: pre-line; overflow-wrap: anywhere; font-size: 16px; }
+.diario__perche { display: grid; margin-top: 6px; padding-left: 10px; border-left: 2px solid var(--accent); }
+.diario__perche[hidden] { display: none; }
+.dialog__elimina { margin-top: 10px; }
+.richiesta { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.richiesta__fatta { flex: none; width: 24px; height: 24px; margin: 10px; accent-color: var(--accent); }
+.richiesta__testo {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--row-h);
+  padding: 10px 4px;
+  border: 0;
+  background: none;
+  text-align: left;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.richiesta__fatta:checked + .richiesta__testo { color: var(--muted); text-decoration: line-through; }
+
+/* Approcci al giorno. I pezzi non ricevono tocchi: il dito resta sempre sull'svg, anche mentre si ridisegna */
+.linea .barre-giorni { cursor: grab; }
+.barre-giorni * { pointer-events: none; }
+.barre-giorni__barra { fill: var(--chart-accent); }
+.barre-giorni__barra--altra { opacity: .45; }
+.periodi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.periodi__btn { min-height: 44px; padding: 0; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.periodi__btn--attivo { background: var(--surface); color: var(--text); font-weight: 600; }

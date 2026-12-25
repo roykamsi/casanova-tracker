@@ -1,10 +1,12 @@
-import { list, catalogo } from '../../data/store.js';
+import { list, listaConversazioni, catalogo } from '../../data/store.js';
 import {
-  riepilogo, perLuogo, motiviNonParlato, andamentoScioltezza, impressioni, FINESTRA_MEDIA,
+  riepilogo, perLuogo, motiviNonParlato, andamentoScioltezza, impressioni, approcciPerGiorno, FINESTRA_MEDIA,
 } from '../../lib/stats.js';
-import { formatGiornoOra } from '../../lib/date.js';
+import { contatti, conteggi } from '../../lib/conversazioni.js';
+import { formatGiorno, formatGiornoOra } from '../../lib/date.js';
 import { fromTemplate, ref } from '../dom.js';
 import { disegnaLinea, decimale } from '../grafico-linea.js';
+import { creaBarre } from '../grafico-barre.js';
 
 /** @type {import('../router.js').View} */
 export function statisticheView(root) {
@@ -16,6 +18,14 @@ export function statisticheView(root) {
     kpiParlate: ref(view, 'kpiParlate', HTMLElement),
     kpiRimpianti: ref(view, 'kpiRimpianti', HTMLElement),
     kpiContatti: ref(view, 'kpiContatti', HTMLElement),
+    kpiAppuntamenti: ref(view, 'kpiAppuntamenti', HTMLElement),
+    kpiMiss: ref(view, 'kpiMiss', HTMLElement),
+    cardGiorni: ref(view, 'cardGiorni', HTMLElement),
+    giorniSub: ref(view, 'giorniSub', HTMLElement),
+    periodi: ref(view, 'periodi', HTMLElement),
+    graficoGiorni: ref(view, 'graficoGiorni', HTMLElement),
+    tooltipGiorni: ref(view, 'tooltipGiorni', HTMLElement),
+    tabellaGiorni: ref(view, 'tabellaGiorni', HTMLElement),
     cardLuoghi: ref(view, 'cardLuoghi', HTMLElement),
     luoghi: ref(view, 'luoghi', HTMLElement),
     tabellaLuoghi: ref(view, 'tabellaLuoghi', HTMLElement),
@@ -36,14 +46,14 @@ export function statisticheView(root) {
     impressioniDettaglio: ref(view, 'impressioniDettaglio', HTMLElement),
   };
 
-  /** Ridisegno del grafico a linea quando cambia la larghezza (rotazione). */
-  /** @type {(() => void) | null} */
-  let ridisegna = null;
-  const onResize = () => ridisegna?.();
+  /** Ridisegno dei grafici quando cambia la larghezza (rotazione). */
+  /** @type {(() => void)[]} */
+  const ridisegna = [];
+  const onResize = () => { for (const fn of ridisegna) fn(); };
   window.addEventListener('resize', onResize);
 
-  Promise.all([list(), catalogo()])
-    .then(([righe, cat]) => {
+  Promise.all([list(), catalogo(), listaConversazioni()])
+    .then(([righe, cat, conversazioni]) => {
       if (righe.length === 0) {
         r.stato.textContent = 'Ancora nessun dato. Le statistiche compaiono dopo la prima interazione.';
         return;
@@ -56,7 +66,42 @@ export function statisticheView(root) {
       r.kpiParlate.textContent = String(tot.parlate);
       r.kpiRimpianti.textContent = String(tot.rimpianti);
       r.kpiContatti.textContent = String(tot.contatti);
+      const conv = conteggi(contatti(righe, conversazioni));
+      r.kpiAppuntamenti.textContent = String(conv.appuntamenti);
+      r.kpiMiss.textContent = String(conv.miss);
       r.kpi.hidden = false;
+
+      // Approcci per giorno: grafico con zoom
+      const giorni = approcciPerGiorno(righe);
+      if (giorni.length > 0) {
+        r.cardGiorni.hidden = false;
+        /** @param {import('../../lib/finestra.js').Finestra} f */
+        const descrivi = (f) => {
+          const visibili = giorni.slice(Math.floor(f.da + 0.5), Math.floor(f.da + f.giorni + 0.5));
+          const n = visibili.reduce((s, g) => s + g.n, 0);
+          r.giorniSub.textContent = `${n} ${n === 1 ? 'approccio' : 'approcci'} in ${visibili.length} ${visibili.length === 1 ? 'giorno' : 'giorni'}`;
+          for (const b of r.periodi.querySelectorAll('[data-giorni]')) {
+            // Se si vede già tutto è acceso solo "Tutto", anche quando i dati coprono meno di un mese
+            const tutto = f.giorni > giorni.length - 0.01;
+            const voluti = Number(/** @type {HTMLElement} */ (b).dataset.giorni); // NaN per "Tutto"
+            const on = tutto ? Number.isNaN(voluti)
+              : Math.abs(f.giorni - voluti) < 0.01 && f.da + f.giorni > giorni.length - 0.01;
+            b.classList.toggle('periodi__btn--attivo', on);
+            b.setAttribute('aria-pressed', String(on));
+          }
+        };
+        const barre = creaBarre(r.graficoGiorni, r.tooltipGiorni, giorni, descrivi);
+        ridisegna.push(barre.disegna);
+        r.periodi.addEventListener('click', (e) => {
+          const b = /** @type {HTMLElement} */ (e.target).closest('[data-giorni]');
+          if (b instanceof HTMLElement) barre.mostraUltimi(Number(b.dataset.giorni) || giorni.length);
+        });
+        requestAnimationFrame(() => barre.mostraUltimi(30));
+        r.tabellaGiorni.replaceChildren(tabella(
+          ['Giorno', 'Approcci'],
+          giorni.filter((g) => g.n > 0).reverse().map((g) => [formatGiorno(`${g.giorno}T00:00`), g.n]),
+        ));
+      }
 
       // Per luogo: barre ordinate, un solo colore
       const luoghi = perLuogo(righe, cat);
@@ -99,8 +144,9 @@ export function statisticheView(root) {
         r.legendaScioltezza.hidden = true;
         r.grafico.hidden = true;
       } else {
-        ridisegna = () => disegnaLinea(r.grafico, r.tooltip, punti);
-        requestAnimationFrame(() => ridisegna?.()); // serve la larghezza reale, dopo l'inserimento
+        const linea = () => disegnaLinea(r.grafico, r.tooltip, punti);
+        ridisegna.push(linea);
+        requestAnimationFrame(linea); // serve la larghezza reale, dopo l'inserimento
         r.tabellaScioltezza.replaceChildren(tabella(
           ['N°', 'Giorno', 'Scioltezza', `Media ultime ${FINESTRA_MEDIA}`],
           punti.map((p) => [p.n, formatGiornoOra(new Date(p.creata_il)), p.scioltezza, decimale(p.media)]),

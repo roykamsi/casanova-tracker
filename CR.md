@@ -11,3 +11,11 @@ Impostazioni: Trovo la lista delle scelte dell'aggiungi e posso scegliere l'ordi
 Impostazioni: Posso liberamente scegliere il tema chiaro/scuro/adattabile
 Bug: Posso fare zoom
 Bug: Posso selezionare testo invisibile e se lo faccio per sbaglio nella parte bianca dell'aggiungi mi scrolla in basso
+Homepage: Un numero di appuntamenti accanto a quello degli approcci
+Homepage: Counter per il numero di Miss
+Conversazioni: Tracking degli appuntamenti per le ragazze con cui ho avuto il contatto, con note aperte sulla ragazza e su cosa posso imparare
+Conversazioni: Journaling con data e note aperte/lista per imparare dai miei errori, e del perché
+Conversazioni: Segnare la ragazza come "Miss" quando la conversazione è morta
+Conversazioni: 2 slot disponibili per parlare con ragazze
+Statistiche: Grafico degli approcci giornalieri con pinch to zoom, come i grafici degli investimenti
+Impostazioni: Possibilità di segnarmi le CR

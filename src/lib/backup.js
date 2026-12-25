@@ -1,15 +1,20 @@
 // Backup in JSON: creazione, lettura con verifica, confronto con i dati attuali. Logica pura.
 import { validaRiga, aggiornaRiga, catalogoBase } from './model.js';
 import { perBackup, unisciBackup } from './scelte.js';
+import { validaConversazione } from './conversazioni.js';
+import { validaRichiesta } from './richieste.js';
 
 /** @typedef {import('./model.js').Interazione} Interazione */
 /** @typedef {import('./model.js').Catalogo} Catalogo */
 /** @typedef {import('./model.js').CampoKey} CampoKey */
 /** @typedef {import('./model.js').Opzione} Opzione */
+/** @typedef {import('./conversazioni.js').Conversazione} Conversazione */
+/** @typedef {import('./richieste.js').Richiesta} Richiesta */
 
 export const FORMATO = '100-vibe-check';
-/** 1: solo interazioni, Sì/No e numeri come JSON. 2: valori come testo, contatto, scelte personalizzate. */
-export const VERSIONE_FORMATO = 2;
+/** 1: solo interazioni, Sì/No e numeri come JSON. 2: valori come testo, contatto, scelte personalizzate.
+ * 3: conversazioni e richieste (CR). */
+export const VERSIONE_FORMATO = 3;
 
 /** Le colonne che finiscono nel file, in quest'ordine. Niente user_id: il file vale per qualunque account. */
 export const CHIAVI = /** @type {const} */ ([
@@ -23,8 +28,9 @@ const MAX_ERRORI = 5;
  * @param {Interazione[]} righe
  * @param {Date} [adesso]
  * @param {Catalogo} [catalogo]  le scelte personalizzate finiscono nel file (servono a leggere le righe)
+ * @param {{ conversazioni?: Conversazione[], richieste?: Richiesta[] }} [altro]
  */
-export function creaBackup(righe, adesso = new Date(), catalogo = catalogoBase()) {
+export function creaBackup(righe, adesso = new Date(), catalogo = catalogoBase(), { conversazioni = [], richieste = [] } = {}) {
   return {
     formato: FORMATO,
     versione: VERSIONE_FORMATO,
@@ -33,6 +39,8 @@ export function creaBackup(righe, adesso = new Date(), catalogo = catalogoBase()
     interazioni: [...righe]
       .sort((a, b) => Date.parse(a.creata_il) - Date.parse(b.creata_il))
       .map(normalizza),
+    conversazioni: conversazioni.map(soloConversazione),
+    richieste: richieste.map(soloRichiesta),
   };
 }
 
@@ -43,13 +51,14 @@ export function nomeFile(adesso = new Date()) {
 }
 
 /**
- * Legge un file di backup. Accetta il formato di creaBackup (versione 1 o 2) o una semplice
+ * Legge un file di backup. Accetta il formato di creaBackup (versioni da 1 a 3) o una semplice
  * lista di interazioni. Le scelte del file si uniscono alle attuali (niente si perde):
  * `scelte` contiene solo i campi che cambiano, da salvare prima delle righe.
  * Se anche una sola riga non va, rifiuta tutto il file: meglio niente che metà.
  * @param {string} testo
  * @param {Catalogo} [attuale]
- * @returns {{ ok: true, righe: Interazione[], scelte: Partial<Record<CampoKey, Opzione[]>> }
+ * @returns {{ ok: true, righe: Interazione[], scelte: Partial<Record<CampoKey, Opzione[]>>,
+ *     conversazioni: Conversazione[], richieste: Richiesta[] }
  *   | { ok: false, errori: string[] }}
  */
 export function leggiBackup(testo, attuale = catalogoBase()) {
@@ -67,6 +76,10 @@ export function leggiBackup(testo, attuale = catalogoBase()) {
   let scelte = {};
   /** @type {Partial<Record<CampoKey, Record<string, string>>>} */
   let rimappa = {};
+  /** @type {unknown} */
+  let conversazioni = [];
+  /** @type {unknown} */
+  let richieste = [];
   if (dati && typeof dati === 'object' && !Array.isArray(dati)) {
     const d = /** @type {Record<string, unknown>} */ (dati);
     if (d.formato !== FORMATO) return { ok: false, errori: ['Non è un backup di 100 vibe check.'] };
@@ -74,6 +87,8 @@ export function leggiBackup(testo, attuale = catalogoBase()) {
       return { ok: false, errori: ['Backup creato da una versione più recente dell\'app: aggiornala e riprova.'] };
     }
     lista = d.interazioni;
+    conversazioni = d.conversazioni ?? [];
+    richieste = d.richieste ?? [];
     if (d.scelte && typeof d.scelte === 'object') {
       ({ cambiati: scelte, rimappa } = unisciBackup(attuale, /** @type {any} */ (d.scelte)));
     }
@@ -104,11 +119,29 @@ export function leggiBackup(testo, attuale = catalogoBase()) {
     righe.push(riga);
   });
 
+  /**
+   * @param {unknown} elenco @param {string} nome @param {(x: any) => string[]} valida
+   * @returns {any[]}
+   */
+  const controlla = (elenco, nome, valida) => {
+    if (!Array.isArray(elenco)) {
+      errori.push(`${nome}: non è una lista`);
+      return [];
+    }
+    elenco.forEach((x, i) => {
+      const problemi = valida(x);
+      if (problemi.length) errori.push(`${nome} ${i + 1}: ${problemi.join(', ')}`);
+    });
+    return elenco;
+  };
+  const conv = controlla(conversazioni, 'Conversazione', validaConversazione);
+  const cr = controlla(richieste, 'Richiesta', validaRichiesta);
+
   if (errori.length) {
     const altri = errori.length - MAX_ERRORI;
     return { ok: false, errori: altri > 0 ? [...errori.slice(0, MAX_ERRORI), `… e altri ${altri} problemi`] : errori };
   }
-  return { ok: true, righe, scelte };
+  return { ok: true, righe, scelte, conversazioni: conv.map(soloConversazione), richieste: cr.map(soloRichiesta) };
 }
 
 /**
@@ -131,6 +164,35 @@ export function confronta(dalFile, attuali) {
     else sostituite.push(r);
   }
   return { nuove, sostituite, identiche };
+}
+
+/**
+ * Le voci del file (conversazioni o richieste) nuove o diverse da quelle che ho.
+ * @template {{ id: string }} T
+ * @param {T[]} dalFile già normalizzate da leggiBackup
+ * @param {T[]} attuali
+ * @param {(x: T) => T} normalizza
+ */
+function diverse(dalFile, attuali, normalizza) {
+  const perId = new Map(attuali.map((x) => [x.id, JSON.stringify(normalizza(x))]));
+  return dalFile.filter((x) => perId.get(x.id) !== JSON.stringify(x));
+}
+/** @param {Conversazione[]} dalFile @param {Conversazione[]} attuali */
+export const conversazioniDiverse = (dalFile, attuali) => diverse(dalFile, attuali, soloConversazione);
+/** @param {Richiesta[]} dalFile @param {Richiesta[]} attuali */
+export const richiesteDiverse = (dalFile, attuali) => diverse(dalFile, attuali, soloRichiesta);
+
+/** @param {Conversazione} c @returns {Conversazione} */
+function soloConversazione({ id, stato, note, voci }) {
+  return {
+    id, stato, note,
+    voci: voci.map(({ id, tipo, quando, testo, perche }) => ({ id, tipo, quando, testo, perche })),
+  };
+}
+
+/** @param {Richiesta} r @returns {Richiesta} */
+function soloRichiesta({ id, creata_il, testo, fatta }) {
+  return { id, creata_il: new Date(creata_il).toISOString(), testo, fatta };
 }
 
 /**

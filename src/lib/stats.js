@@ -1,6 +1,7 @@
 // Calcoli delle statistiche. Logica pura (niente DOM, niente rete):
 // testata in tests/stats.test.js.
 import { catalogoBase } from './model.js';
+import { chiaveGiorno } from './date.js';
 
 /** @typedef {import('./model.js').Interazione} Interazione */
 /** @typedef {import('./model.js').Catalogo} Catalogo */
@@ -95,6 +96,32 @@ export function motiviNonParlato(righe, catalogo = catalogoBase()) {
       rimpianti: qui.filter((r) => r.pentimento === 'true').length,
     };
   });
+}
+
+/**
+ * Approcci (vibe check e dichiarati) giorno per giorno, dal primo a oggi: anche i giorni a zero.
+ * @param {Interazione[]} righe
+ * @param {Date} [oggi]
+ * @returns {{ giorno: string, n: number }[]}
+ */
+export function approcciPerGiorno(righe, oggi = new Date()) {
+  /** @type {Map<string, number>} */
+  const conta = new Map();
+  for (const r of righe.filter(haParlato)) {
+    const k = chiaveGiorno(r.creata_il);
+    conta.set(k, (conta.get(k) ?? 0) + 1);
+  }
+  if (conta.size === 0) return [];
+  const chiavi = [...conta.keys()].sort();
+  const fine = [chiavi[chiavi.length - 1], chiaveGiorno(oggi)].sort()[1];
+  const [y, m, d] = chiavi[0].split('-').map(Number);
+  const out = [];
+  // new Date(anno, mese, giorno + i) e non +24 ore: con l'ora legale un giorno ne dura 23 o 25
+  for (let i = 0; ; i++) {
+    const giorno = chiaveGiorno(new Date(y, m - 1, d + i));
+    out.push({ giorno, n: conta.get(giorno) ?? 0 });
+    if (giorno >= fine) return out;
+  }
 }
 
 /**
