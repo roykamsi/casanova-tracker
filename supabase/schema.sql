@@ -134,6 +134,16 @@ create table if not exists public.richieste (
 );
 create index if not exists richieste_user_idx on public.richieste (user_id);
 
+-- ============ Giorni (streak) ============
+-- Una riga per giorno: quante persone diverse, segnate a mano in home. id = giorno sul telefono.
+create table if not exists public.giorni (
+  user_id  uuid not null default auth.uid()
+           references auth.users (id) on delete cascade,
+  id       date not null,
+  persone  integer not null check (persone between 0 and 999),
+  primary key (user_id, id)
+);
+
 -- ============ Accesso: solo utenti loggati, e solo alle proprie righe ============
 revoke all on public.interazioni from anon;
 grant select, insert, update, delete on public.interazioni to authenticated;
@@ -170,6 +180,16 @@ grant select, insert, update, delete on public.richieste to authenticated;
 alter table public.richieste enable row level security;
 drop policy if exists "solo le proprie righe" on public.richieste;
 create policy "solo le proprie righe" on public.richieste
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+revoke all on public.giorni from anon;
+grant select, insert, update, delete on public.giorni to authenticated;
+alter table public.giorni enable row level security;
+drop policy if exists "solo le proprie righe" on public.giorni;
+create policy "solo le proprie righe" on public.giorni
   for all
   to authenticated
   using ((select auth.uid()) = user_id)

@@ -19,3 +19,5 @@ Conversazioni: Segnare la ragazza come "Miss" quando la conversazione è morta
 Conversazioni: 2 slot disponibili per parlare con ragazze
 Statistiche: Grafico degli approcci giornalieri con pinch to zoom, come i grafici degli investimenti
 Impostazioni: Possibilità di segnarmi le CR
+Homepage: Aggiungere "Streak" come terzo counter per le interazioni giornaliere
+Homepage: Streak segnata a mano con + e - sotto il numero (interazioni con persone diverse, 3 al giorno); cliccandoci sopra si apre un dialog con la spiegazione

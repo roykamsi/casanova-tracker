@@ -17,7 +17,8 @@
 /**
  * Tabelle semplici (una riga per id). In coda l'id è '<tabella>:<id>': una conversazione ha
  * lo stesso id della sua interazione e non deve prenderne il posto.
- * @typedef {{ conversazioni: import('./conversazioni.js').Conversazione, richieste: import('./richieste.js').Richiesta }} Righe
+ * @typedef {{ conversazioni: import('./conversazioni.js').Conversazione, richieste: import('./richieste.js').Richiesta,
+ *   giorni: import('./giorni.js').Giorno }} Righe
  */
 /** @typedef {keyof Righe} Tabella */
 /** @typedef {{ [T in Tabella]: { tipo: 'upsert', tabella: T, riga: Righe[T] } | { tipo: 'delete', tabella: T, rigaId: string } }[Tabella]} RichiestaTabella */
@@ -109,7 +110,7 @@ export function creaCoda({ deposito, remoto, adesso = Date.now }) {
   /** @param {Richiesta} richiesta */
   async function accoda(richiesta) {
     /** @type {Operazione} */
-    const op = richiesta.tabella === 'conversazioni' || richiesta.tabella === 'richieste'
+    const op = richiesta.tabella === 'conversazioni' || richiesta.tabella === 'richieste' || richiesta.tabella === 'giorni'
       ? { ...richiesta, id: `${richiesta.tabella}:${richiesta.tipo === 'delete' ? richiesta.rigaId : richiesta.riga.id}`, quando: tick() }
       : richiesta.tipo === 'delete'
       ? { id: richiesta.id, tipo: 'delete', quando: tick() }
@@ -126,7 +127,7 @@ export function creaCoda({ deposito, remoto, adesso = Date.now }) {
     const ops = (await deposito.tutte()).sort((a, b) => a.quando - b.quando);
     for (const op of ops) {
       try {
-        if (op.tabella === 'conversazioni' || op.tabella === 'richieste') {
+        if (op.tabella === 'conversazioni' || op.tabella === 'richieste' || op.tabella === 'giorni') {
           if (op.tipo === 'delete') await remoto.eliminaDa(op.tabella, op.rigaId);
           else await remoto.upsertIn(op.tabella, op.riga);
         } else if (op.tipo === 'delete') await remoto.elimina(op.id);

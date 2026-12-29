@@ -134,6 +134,22 @@ begin
         'ottenuto', 'rifiutata: ' || sqlerrm);
     end;
 
+    -- Giorni dello streak
+    begin
+      insert into public.giorni (id, persone) values ('2000-01-01', 3);
+      esiti := esiti || jsonb_build_object('caso', 'salvo le persone di un giorno', 'atteso', 'accettata', 'ottenuto', 'accettata');
+    exception when others then
+      esiti := esiti || jsonb_build_object('caso', 'salvo le persone di un giorno', 'atteso', 'accettata',
+        'ottenuto', 'rifiutata: ' || sqlerrm);
+    end;
+    begin
+      insert into public.giorni (id, persone) values ('2000-01-02', -1);
+      esiti := esiti || jsonb_build_object('caso', 'persone negative', 'atteso', 'rifiutata', 'ottenuto', 'accettata');
+    exception when others then
+      esiti := esiti || jsonb_build_object('caso', 'persone negative', 'atteso', 'rifiutata',
+        'ottenuto', 'rifiutata: ' || sqlerrm);
+    end;
+
     -- Lettura: un altro utente loggato non vede niente
     perform set_config('request.jwt.claims',
       json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
@@ -143,8 +159,9 @@ begin
     select count(*) into dopo from public.scelte;
     esiti := esiti || jsonb_build_object('caso', 'un altro utente non vede le mie scelte',
       'atteso', '0 righe', 'ottenuto', format('%s righe', dopo));
-    select (select count(*) from public.conversazioni) + (select count(*) from public.richieste) into dopo;
-    esiti := esiti || jsonb_build_object('caso', 'un altro utente non vede conversazioni e CR',
+    select (select count(*) from public.conversazioni) + (select count(*) from public.richieste)
+      + (select count(*) from public.giorni) into dopo;
+    esiti := esiti || jsonb_build_object('caso', 'un altro utente non vede conversazioni, CR e giorni',
       'atteso', '0 righe', 'ottenuto', format('%s righe', dopo));
 
     -- Lettura: chi non è loggato (anon) non può leggere la tabella

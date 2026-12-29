@@ -61,6 +61,17 @@
             <p class="counter__value" data-ref="appuntamenti">–</p>
             <p class="counter__nome">Appuntamenti</p>
           </div>
+          <div>
+            <button class="counter__info" data-ref="streakInfo" type="button" aria-haspopup="dialog">
+              <span class="counter__value" data-ref="streak">–</span>
+              <span class="counter__nome">Streak</span>
+            </button>
+            <div class="passi" role="group" aria-label="Persone diverse oggi">
+              <button class="passi__btn" data-ref="meno" type="button" aria-label="Togli una persona" disabled><span>−</span></button>
+              <span class="passi__n" data-ref="oggi" aria-live="polite">–</span>
+              <button class="passi__btn" data-ref="piu" type="button" aria-label="Aggiungi una persona" disabled><span>+</span></button>
+            </div>
+          </div>
         </div>
         <div class="progress" data-ref="progress" role="progressbar" aria-label="Obiettivo"
              aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
@@ -113,6 +124,13 @@
       <a class="home__tocca" href="#/nuova" aria-label="Nuova interazione" tabindex="-1"></a>
     </section>
     <a class="fab" href="#/nuova" aria-label="Nuova interazione">+</a>
+    <dialog class="dialog" data-ref="dialogStreak">
+      <form method="dialog">
+        <p class="dialog__title">Streak</p>
+        <p class="dialog__text">Ogni giorno 3 interazioni vale come streak segnata</p>
+        <button class="btn btn--primary btn--block dialog__ok" value="ok">Ok</button>
+      </form>
+    </dialog>
   </template>
 
   <!-- Inserimento: una sola schermata, ispirata a Money Manager -->

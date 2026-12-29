@@ -2,7 +2,7 @@
 // - "coda":  le modifiche non ancora arrivate a Supabase (una per id);
 // - "righe": l'ultima copia scaricata dal server, per vedere storico e statistiche offline;
 // - "scelte": l'ultima copia delle scelte personalizzate (una voce per campo);
-// - "conversazioni" e "richieste": l'ultima copia di queste tabelle.
+// - "conversazioni", "richieste" e "giorni": l'ultima copia di queste tabelle.
 
 /** @typedef {import('../lib/model.js').Interazione} Interazione */
 /** @typedef {import('../lib/coda.js').Operazione} Operazione */
@@ -11,7 +11,7 @@
 /** @typedef {import('../lib/coda.js').Righe} Righe */
 
 const NOME = 'vibe-check';
-const VERSIONE = 3;
+const VERSIONE = 4;
 
 /** @type {Promise<IDBDatabase> | null} */
 let aperto = null;
@@ -24,7 +24,7 @@ function db() {
       if (!nomi.contains('coda')) req.result.createObjectStore('coda', { keyPath: 'id' });
       if (!nomi.contains('righe')) req.result.createObjectStore('righe', { keyPath: 'id' });
       if (!nomi.contains('scelte')) req.result.createObjectStore('scelte', { keyPath: 'campo' }); // dalla versione 2
-      for (const n of /** @type {const} */ (['conversazioni', 'richieste'])) { // dalla versione 3
+      for (const n of /** @type {const} */ (['conversazioni', 'richieste', 'giorni'])) { // dalla versione 3; giorni dalla 4
         if (!nomi.contains(n)) req.result.createObjectStore(n, { keyPath: 'id' });
       }
     };
@@ -102,7 +102,7 @@ export const scelteLocali = {
   },
 };
 
-/** Copia locale delle tabelle semplici (conversazioni, richieste). */
+/** Copia locale delle tabelle semplici (conversazioni, richieste, giorni). */
 export const tabelleLocali = {
   /** @template {Tabella} T @param {T} tabella @returns {Promise<Righe[T][]>} */
   tutte: async (tabella) => /** @type {Righe[T][]} */ (await tx(tabella, 'readonly', (s) => s.getAll())) ?? [],
@@ -126,4 +126,5 @@ export async function svuotaTutto() {
   await tx('scelte', 'readwrite', (s) => { s.clear(); });
   await tx('conversazioni', 'readwrite', (s) => { s.clear(); });
   await tx('richieste', 'readwrite', (s) => { s.clear(); });
+  await tx('giorni', 'readwrite', (s) => { s.clear(); });
 }

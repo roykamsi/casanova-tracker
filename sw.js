@@ -11,7 +11,7 @@
 // VERSIONE e FILE li scrive `npm run sw`: cambia un byte di un file → cambia la versione → aggiornamento.
 
 // <generato da scripts/aggiorna-sw.js: non modificare a mano>
-const VERSIONE = '046bd001d25e';
+const VERSIONE = '7ada0ea1f89e';
 const FILE = [
   'config.js',
   'css/app.css',
@@ -31,6 +31,7 @@ const FILE = [
   'src/lib/conversazioni.js',
   'src/lib/date.js',
   'src/lib/finestra.js',
+  'src/lib/giorni.js',
   'src/lib/model.js',
   'src/lib/richieste.js',
   'src/lib/scelte.js',

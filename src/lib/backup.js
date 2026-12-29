@@ -3,6 +3,7 @@ import { validaRiga, aggiornaRiga, catalogoBase } from './model.js';
 import { perBackup, unisciBackup } from './scelte.js';
 import { validaConversazione } from './conversazioni.js';
 import { validaRichiesta } from './richieste.js';
+import { validaGiorno } from './giorni.js';
 
 /** @typedef {import('./model.js').Interazione} Interazione */
 /** @typedef {import('./model.js').Catalogo} Catalogo */
@@ -10,11 +11,12 @@ import { validaRichiesta } from './richieste.js';
 /** @typedef {import('./model.js').Opzione} Opzione */
 /** @typedef {import('./conversazioni.js').Conversazione} Conversazione */
 /** @typedef {import('./richieste.js').Richiesta} Richiesta */
+/** @typedef {import('./giorni.js').Giorno} Giorno */
 
 export const FORMATO = '100-vibe-check';
 /** 1: solo interazioni, Sì/No e numeri come JSON. 2: valori come testo, contatto, scelte personalizzate.
- * 3: conversazioni e richieste (CR). */
-export const VERSIONE_FORMATO = 3;
+ * 3: conversazioni e richieste (CR). 4: persone per giorno (streak). */
+export const VERSIONE_FORMATO = 4;
 
 /** Le colonne che finiscono nel file, in quest'ordine. Niente user_id: il file vale per qualunque account. */
 export const CHIAVI = /** @type {const} */ ([
@@ -28,9 +30,9 @@ const MAX_ERRORI = 5;
  * @param {Interazione[]} righe
  * @param {Date} [adesso]
  * @param {Catalogo} [catalogo]  le scelte personalizzate finiscono nel file (servono a leggere le righe)
- * @param {{ conversazioni?: Conversazione[], richieste?: Richiesta[] }} [altro]
+ * @param {{ conversazioni?: Conversazione[], richieste?: Richiesta[], giorni?: Giorno[] }} [altro]
  */
-export function creaBackup(righe, adesso = new Date(), catalogo = catalogoBase(), { conversazioni = [], richieste = [] } = {}) {
+export function creaBackup(righe, adesso = new Date(), catalogo = catalogoBase(), { conversazioni = [], richieste = [], giorni = [] } = {}) {
   return {
     formato: FORMATO,
     versione: VERSIONE_FORMATO,
@@ -41,6 +43,7 @@ export function creaBackup(righe, adesso = new Date(), catalogo = catalogoBase()
       .map(normalizza),
     conversazioni: conversazioni.map(soloConversazione),
     richieste: richieste.map(soloRichiesta),
+    giorni: giorni.map(soloGiorno),
   };
 }
 
@@ -51,14 +54,14 @@ export function nomeFile(adesso = new Date()) {
 }
 
 /**
- * Legge un file di backup. Accetta il formato di creaBackup (versioni da 1 a 3) o una semplice
+ * Legge un file di backup. Accetta il formato di creaBackup (versioni da 1 a 4) o una semplice
  * lista di interazioni. Le scelte del file si uniscono alle attuali (niente si perde):
  * `scelte` contiene solo i campi che cambiano, da salvare prima delle righe.
  * Se anche una sola riga non va, rifiuta tutto il file: meglio niente che metà.
  * @param {string} testo
  * @param {Catalogo} [attuale]
  * @returns {{ ok: true, righe: Interazione[], scelte: Partial<Record<CampoKey, Opzione[]>>,
- *     conversazioni: Conversazione[], richieste: Richiesta[] }
+ *     conversazioni: Conversazione[], richieste: Richiesta[], giorni: Giorno[] }
  *   | { ok: false, errori: string[] }}
  */
 export function leggiBackup(testo, attuale = catalogoBase()) {
@@ -80,6 +83,8 @@ export function leggiBackup(testo, attuale = catalogoBase()) {
   let conversazioni = [];
   /** @type {unknown} */
   let richieste = [];
+  /** @type {unknown} */
+  let giorni = [];
   if (dati && typeof dati === 'object' && !Array.isArray(dati)) {
     const d = /** @type {Record<string, unknown>} */ (dati);
     if (d.formato !== FORMATO) return { ok: false, errori: ['Non è un backup di 100 vibe check.'] };
@@ -89,6 +94,7 @@ export function leggiBackup(testo, attuale = catalogoBase()) {
     lista = d.interazioni;
     conversazioni = d.conversazioni ?? [];
     richieste = d.richieste ?? [];
+    giorni = d.giorni ?? [];
     if (d.scelte && typeof d.scelte === 'object') {
       ({ cambiati: scelte, rimappa } = unisciBackup(attuale, /** @type {any} */ (d.scelte)));
     }
@@ -136,12 +142,13 @@ export function leggiBackup(testo, attuale = catalogoBase()) {
   };
   const conv = controlla(conversazioni, 'Conversazione', validaConversazione);
   const cr = controlla(richieste, 'Richiesta', validaRichiesta);
+  const gg = controlla(giorni, 'Giorno', validaGiorno);
 
   if (errori.length) {
     const altri = errori.length - MAX_ERRORI;
     return { ok: false, errori: altri > 0 ? [...errori.slice(0, MAX_ERRORI), `… e altri ${altri} problemi`] : errori };
   }
-  return { ok: true, righe, scelte, conversazioni: conv.map(soloConversazione), richieste: cr.map(soloRichiesta) };
+  return { ok: true, righe, scelte, conversazioni: conv.map(soloConversazione), richieste: cr.map(soloRichiesta), giorni: gg.map(soloGiorno) };
 }
 
 /**
@@ -167,7 +174,7 @@ export function confronta(dalFile, attuali) {
 }
 
 /**
- * Le voci del file (conversazioni o richieste) nuove o diverse da quelle che ho.
+ * Le voci del file (conversazioni, richieste o giorni) nuove o diverse da quelle che ho.
  * @template {{ id: string }} T
  * @param {T[]} dalFile già normalizzate da leggiBackup
  * @param {T[]} attuali
@@ -181,6 +188,8 @@ function diverse(dalFile, attuali, normalizza) {
 export const conversazioniDiverse = (dalFile, attuali) => diverse(dalFile, attuali, soloConversazione);
 /** @param {Richiesta[]} dalFile @param {Richiesta[]} attuali */
 export const richiesteDiverse = (dalFile, attuali) => diverse(dalFile, attuali, soloRichiesta);
+/** @param {Giorno[]} dalFile @param {Giorno[]} attuali */
+export const giorniDiversi = (dalFile, attuali) => diverse(dalFile, attuali, soloGiorno);
 
 /** @param {Conversazione} c @returns {Conversazione} */
 function soloConversazione({ id, stato, note, voci }) {
@@ -193,6 +202,11 @@ function soloConversazione({ id, stato, note, voci }) {
 /** @param {Richiesta} r @returns {Richiesta} */
 function soloRichiesta({ id, creata_il, testo, fatta }) {
   return { id, creata_il: new Date(creata_il).toISOString(), testo, fatta };
+}
+
+/** @param {Giorno} g @returns {Giorno} */
+function soloGiorno({ id, persone }) {
+  return { id, persone };
 }
 
 /**

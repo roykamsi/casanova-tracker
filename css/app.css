@@ -169,11 +169,37 @@ input, select, textarea, button { font: inherit; font-size: max(16px, 1em); colo
 .home > * { flex: none; }
 .home__tocca { flex: 1 0 calc(120px + var(--safe-bottom)); margin: -16px -20px 0; }
 .counter { display: grid; gap: 14px; text-align: center; }
-.counter__numeri { display: flex; justify-content: space-between; align-items: end; gap: 16px; }
-.counter__nome { margin-top: 6px; color: var(--muted); font-size: 15px; }
+.counter__numeri { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+.counter__nome { margin-top: 6px; color: var(--muted); font-size: clamp(13px, 3.8vw, 15px); }
 .counter__pillole { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; }
-.counter__value { font-size: 60px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.counter__goal { font-size: 28px; color: var(--muted); font-weight: 600; }
+/* Tre contatori su una riga: la dimensione segue la larghezza dello schermo */
+.counter__value { white-space: nowrap; font-size: clamp(30px, 11vw, 60px); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.counter__goal { font-size: .45em; color: var(--muted); font-weight: 600; }
+/* Streak: toccando il numero si apre la spiegazione, sotto si segnano le persone di oggi */
+.counter__info { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: center; }
+.counter__info > * { display: block; }
+.passi { display: flex; align-items: center; justify-content: center; margin-top: 2px; }
+.passi__btn { display: grid; place-items: center; width: 34px; height: 44px; padding: 0; border: 0; background: none; }
+.passi__btn span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 20px;
+  line-height: 1;
+}
+.passi__btn:disabled { opacity: .4; }
+.passi__n { min-width: 28px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.passi__n.is-fatto { color: var(--accent); font-weight: 600; }
+@media (max-width: 350px) { /* iPhone più stretti */
+  .counter__numeri { gap: 2px; }
+  .counter__value { font-size: 28px; }
+  .counter__nome { font-size: 12px; }
+  .passi__btn { width: 30px; }
+}
 .combo {
   display: inline-flex;
   align-items: baseline;
@@ -586,6 +612,7 @@ label.menu__item { cursor: pointer; }
 .dialog__title { font-size: 18px; font-weight: 600; }
 .dialog__text { margin-top: 6px; color: var(--muted); }
 .dialog__campo { margin-top: 14px; }
+.dialog__ok { margin-top: 20px; }
 .dialog .error-text { margin-top: 8px; }
 .dialog__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
 

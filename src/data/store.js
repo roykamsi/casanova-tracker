@@ -17,6 +17,7 @@ import { unisci, daSalvare, campoValido } from '../lib/scelte.js';
 /** @typedef {import('../lib/coda.js').Righe} Righe */
 /** @typedef {import('../lib/conversazioni.js').Conversazione} Conversazione */
 /** @typedef {import('../lib/richieste.js').Richiesta} Richiesta */
+/** @typedef {import('../lib/giorni.js').Giorno} Giorno */
 
 const COLONNE = 'id, creata_il, azione, luogo, luogo_nuovo, tempo_pre, amici, motivo, pentimento, vibe, scioltezza, impressione_confermata, contatto, contatto_tipo, nota';
 
@@ -24,6 +25,7 @@ const COLONNE = 'id, creata_il, azione, luogo, luogo_nuovo, tempo_pre, amici, mo
 const COLONNE_TABELLE = {
   conversazioni: 'id, stato, note, voci',
   richieste: 'id, creata_il, testo, fatta',
+  giorni: 'id, persone',
 };
 
 /**
@@ -177,15 +179,16 @@ export async function remove(id) {
  * poi le invia in un solo giro. Le scelte prima: le righe possono usarle.
  * @param {Interazione[]} righe
  * @param {Partial<Record<CampoKey, Opzione[]>>} [scelte]
- * @param {{ conversazioni?: Conversazione[], richieste?: Richiesta[] }} [altro]
+ * @param {{ conversazioni?: Conversazione[], richieste?: Richiesta[], giorni?: Giorno[] }} [altro]
  */
-export async function importa(righe, scelte = {}, { conversazioni = [], richieste = [] } = {}) {
+export async function importa(righe, scelte = {}, { conversazioni = [], richieste = [], giorni = [] } = {}) {
   for (const [campo, opzioni] of Object.entries(scelte)) {
     if (campoValido(campo) && opzioni) await accodaScelte(campo, opzioni);
   }
   for (const riga of righe) await coda.accoda({ tipo: 'upsert', riga });
   for (const riga of conversazioni) await coda.accoda({ tipo: 'upsert', tabella: 'conversazioni', riga });
   for (const riga of richieste) await coda.accoda({ tipo: 'upsert', tabella: 'richieste', riga });
+  for (const riga of giorni) await coda.accoda({ tipo: 'upsert', tabella: 'giorni', riga });
   sincronizza();
 }
 
@@ -194,7 +197,7 @@ export async function nonInviate() {
   return (await coda.pendenti()).length;
 }
 
-// ---------- Conversazioni e richieste ----------
+// ---------- Conversazioni, richieste e giorni ----------
 
 /**
  * Dal server se risponde, altrimenti l'ultima copia, con sopra la coda. Un errore del server
@@ -224,6 +227,13 @@ async function leggi(tabella) {
 
 export const listaConversazioni = () => leggi('conversazioni');
 export const listaRichieste = () => leggi('richieste');
+export const listaGiorni = () => leggi('giorni');
+
+/** @param {Giorno} riga */
+export async function salvaGiorno(riga) {
+  await coda.accoda({ tipo: 'upsert', tabella: 'giorni', riga });
+  sincronizza();
+}
 
 /** @param {Conversazione} riga */
 export async function salvaConversazione(riga) {

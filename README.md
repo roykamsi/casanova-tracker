@@ -51,6 +51,7 @@ Tabelle:
 - `conversazioni`: stato (in attesa / attiva / Miss), note, appuntamenti e diario di ogni
   ragazza di cui hai il contatto. L'id è quello dell'interazione.
 - `richieste`: le CR che ti segni in Impostazioni.
+- `giorni`: quante persone diverse hai segnato ogni giorno, per lo streak.
 
 ---
 
@@ -152,7 +153,8 @@ attesa, e nello storico quelle non ancora partite hanno l'icona di un orologio. 
 
 ### Backup
 Impostazioni → **Esporta in JSON** salva in un file tutte le interazioni, note comprese,
-e le scelte personalizzate. Dalla versione 3 del formato ci sono anche conversazioni e CR.
+e le scelte personalizzate. Dalla versione 3 del formato ci sono anche conversazioni e CR,
+dalla 4 i giorni dello streak.
 **Importa da JSON** legge anche i file delle versioni precedenti. Le interazioni con lo stesso id vengono sostituite e nessuna viene cancellata,
 quindi reimportare lo stesso file non crea doppioni. Le scelte del file con lo stesso nome
 di una che hai già vengono unite a quella.
@@ -181,6 +183,9 @@ Eliminando l'interazione si elimina anche la sua conversazione.
 
 ### Contatori
 - **Appuntamenti**: tutti quelli segnati, anche se la data deve ancora arrivare.
+- **Streak**: giorni di fila con almeno 3 interazioni con persone diverse. Le segni a mano con
+  − e + sotto il numero (gli approcci registrati non si sommano da soli). Finché oggi non arrivi
+  a 3 resta lo streak fino a ieri; si azzera se un giorno finisce con meno di 3.
 - **Miss**: conversazioni segnate come morte.
 - **X/100**: vibe check + dichiarati.
 - **Combo**: interazioni parlate dall'ultimo contatto ottenuto. Riparte da zero a ogni

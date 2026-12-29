@@ -1,7 +1,7 @@
 import { currentSession, signOut } from '../../data/auth.js';
-import { list, listaConversazioni, listaRichieste, importa, nonInviate, dimenticaDispositivo, catalogo } from '../../data/store.js';
+import { list, listaConversazioni, listaRichieste, listaGiorni, importa, nonInviate, dimenticaDispositivo, catalogo } from '../../data/store.js';
 import { CAMPI, catalogoBase } from '../../lib/model.js';
-import { creaBackup, leggiBackup, confronta, conversazioniDiverse, richiesteDiverse, nomeFile } from '../../lib/backup.js';
+import { creaBackup, leggiBackup, confronta, conversazioniDiverse, richiesteDiverse, giorniDiversi, nomeFile } from '../../lib/backup.js';
 import { fromTemplate, ref, conferma } from '../dom.js';
 
 const MAX_BYTE = 5_000_000; // un backup vero pesa pochi KB: oltre è quasi certamente il file sbagliato
@@ -58,10 +58,13 @@ export function impostazioniView(root) {
   let conversazioni = [];
   /** @type {import('../../lib/richieste.js').Richiesta[]} */
   let richieste = [];
+  /** @type {import('../../lib/giorni.js').Giorno[]} */
+  let giorni = [];
   const crMeta = ref(view, 'crMeta', HTMLElement);
   function carica() {
-    return Promise.all([list(), catalogo(), listaConversazioni(), listaRichieste()])
-      .then(([r, c, conv, cr]) => {
+    return Promise.all([list(), catalogo(), listaConversazioni(), listaRichieste(), listaGiorni()])
+      .then(([r, c, conv, cr, gg]) => {
+        giorni = gg;
         conversazioni = conv;
         richieste = cr;
         crMeta.textContent = `${cr.filter((x) => !x.fatta).length} da fare`;
@@ -69,7 +72,7 @@ export function impostazioniView(root) {
         cat = c;
         mostraConteggi();
         esportaMeta.textContent = interazioni(r.length);
-        esporta.disabled = r.length === 0 && cr.length === 0;
+        esporta.disabled = r.length === 0 && cr.length === 0 && gg.length === 0;
       })
       .catch((e) => mostra(`Dati non caricati: ${e instanceof Error ? e.message : e}`, [], true));
   }
@@ -93,7 +96,7 @@ export function impostazioniView(root) {
 
   // ---------- Esporta ----------
   esporta.addEventListener('click', async () => {
-    const contenuto = JSON.stringify(creaBackup(righe, new Date(), cat, { conversazioni, richieste }), null, 2);
+    const contenuto = JSON.stringify(creaBackup(righe, new Date(), cat, { conversazioni, richieste, giorni }), null, 2);
     const f = new File([contenuto], nomeFile(), { type: 'application/json' });
     // Sul telefono il foglio di condivisione ("Salva su File", AirDrop…); sul computer un normale download
     const telefono = matchMedia('(pointer: coarse)').matches;
@@ -129,8 +132,9 @@ export function impostazioniView(root) {
     const altro = {
       conversazioni: conversazioniDiverse(letto.conversazioni, conversazioni),
       richieste: richiesteDiverse(letto.richieste, richieste),
+      giorni: giorniDiversi(letto.giorni, giorni),
     };
-    const nAltro = altro.conversazioni.length + altro.richieste.length;
+    const nAltro = altro.conversazioni.length + altro.richieste.length + altro.giorni.length;
     if (daImportare.length === 0 && campiScelte === 0 && nAltro === 0) {
       return mostra(`Niente da importare: ${letto.righe.length === 1 ? "l'interazione del file c'è già" : `le ${letto.righe.length} interazioni del file ci sono già`}, identiche.`);
     }
@@ -142,6 +146,7 @@ export function impostazioniView(root) {
       campiScelte && `Scelte nuove per ${campiScelte === 1 ? '1 campo' : `${campiScelte} campi`}.`,
       altro.conversazioni.length && `Conversazioni nuove o diverse: ${altro.conversazioni.length}.`,
       altro.richieste.length && `CR nuove o diverse: ${altro.richieste.length}.`,
+      altro.giorni.length && `Giorni dello streak nuovi o diversi: ${altro.giorni.length}.`,
     ].filter(Boolean).join(' ');
     if (!(await conferma(dialogImporta))) return;
 
